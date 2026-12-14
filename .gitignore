@@ -1,6 +1,6 @@
 # data dan hasil eksperimen tidak di-commit
-data/
-mlruns/
+/data/
+/mlruns/
 # lingkungan
 .venv/
 __pycache__/
