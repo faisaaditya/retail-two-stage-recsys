@@ -1,0 +1,3 @@
+# Dibaca oleh scripts/check_data.py (format key: value sederhana, tanpa library YAML)
+val_days: 14
+test_days: 14
