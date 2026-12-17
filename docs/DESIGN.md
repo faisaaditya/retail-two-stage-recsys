@@ -10,7 +10,7 @@ Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned*
 | Temporal split | `src/recsys/data/split.py` | done |
 | Cleaning (heavy visitors, aturan D3) | `src/recsys/data/clean.py`, ambang di `configs/clean.yaml` | done (2026-12-17) |
 | Metrics and evaluation harness | `src/recsys/evaluation/` (`metrics.py`, `harness.py`) | done (2026-12-17): Recall@K, NDCG@K, segmen, waktu prediksi di awal sesi pembelian; MAP@10, coverage, long-tail share, candidate recall@N belum |
-| Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | planned, weeks 2 to 4 |
+| Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | popularity, category, cart-echo: done (2026-12-17, `baselines.py`, dijalankan oleh `scripts/run_baselines.py`); itemknn, mf: planned, weeks 3 to 4 |
 | Feature builder (shared by training and API) | `src/recsys/features/` | planned, week 5 |
 | Ranker (LightGBM LambdaRank) | `src/recsys/ranker/` | planned, week 5 |
 | API service (FastAPI) | `src/recsys/api/` | planned, week 7 |
@@ -67,7 +67,7 @@ Errors: `422` for invalid parameters. An unknown `user_id` or `item_id` is not a
 ## Configuration
 
 - One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, `configs/clean.yaml` holds `max_events` (ambang cleaning D3 = 47), and `configs/eval.yaml` holds `session_gap_minutes` (30), read as simple `key: value` lines without a YAML library (`recsys.config.read_simple_yaml`).
-- Hyperparameters live in config files only, never as literals in code. A run logs its config to MLflow.
+- Hyperparameters live in config files only, never as literals in code. A run logs its config to MLflow. **Keputusan 2026-12-17:** MLflow belum dipasang; dipasang saat eksperimen mulai banyak. Sementara itu config dan angka run dicatat di `experiments.md`.
 - A config value changes only with a measurement that justifies it, recorded in `experiments.md`.
 
 ## Evaluation standard
@@ -86,6 +86,7 @@ These rules apply to every number in the README and in `experiments.md`.
   - Test: tidak dibersihkan; semua pembeli test dievaluasi (D3).
 - **History available at prediction time:** every event of the user strictly before the prediction time (decision D1 in `PRD.md`, decided 2026-12-17; prediction time = awal sesi pembelian sejak 2026-12-17). Kunjungan sebelumnya di jendela evaluasi ikut terlihat, sesi pembelian itu sendiri tidak. Must be the same for all models.
 - **Antarmuka harness (`recsys.evaluation.harness.evaluate`):** model adalah fungsi `recommend(requests, history, k)` yang menerima `requests` [visitorid, pred_ts] (pred_ts = awal sesi pembelian, atau pembelian pertama untuk pembanding) dan `history` berisi hanya event milik pembeli itu sendiri dengan timestamp < pred_ts, lalu mengembalikan [visitorid, itemid, rank]. Label tidak pernah dikirim ke model. Sinyal dari visitor lain (popularitas, item-kNN, MF) disiapkan pemanggil dari train atau train + val sebelum evaluasi. Pembeli tanpa rekomendasi bernilai 0 dan dihitung di kolom "tanpa rekomendasi".
+- **Kategori item (kebocoran kecil yang diketahui, dicatat 2026-12-17):** `load_category_map` memakai nilai `categoryid` terbaru per item dari seluruh item properties, bukan nilai yang berlaku saat waktu prediksi. Kategori jarang berubah, jadi dampaknya diperkirakan kecil. Belum diperbaiki; perbaiki (kategori per waktu) sebelum fitur kategori dipakai ranker kalau dampaknya ternyata terukur.
 - **Recall@K (keputusan D2 di `PRD.md`, diputuskan 2026-12-17):** per pembeli, jumlah item unik yang dibeli di jendela uji yang muncul di top-K, dibagi jumlah item unik yang dibeli (bukan min(K, ...)); lalu dirata-rata per pembeli. Metrik utama K = 10.
 - **NDCG@K:** binary relevance, log2 discount, divided by the ideal DCG for that user, averaged over users.
 - **Also reported:** MAP@10, coverage (unique items recommended / items in catalogue), long-tail share, candidate recall@N.

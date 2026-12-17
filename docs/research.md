@@ -1,6 +1,6 @@
 # Research: data and problem
 
-Last updated: 2026-12-15. Facts come from `docs/data-check.md` (run 2026-12-14 on the full RetailRocket data). Assumptions are things this project still has to test.
+Last updated: 2026-12-17. Facts come from `docs/data-check.md` (run 2026-12-14 on the full RetailRocket data). Assumptions are things this project still has to test.
 
 ## Users and use case
 
@@ -39,7 +39,7 @@ Derived from the table: transaction rows are about 22.4k (0.81% of events), so a
 |---|---|---|---|
 | A1 | Visitors with extreme event counts are bots and hurt the models | Compare metrics with and without the heavy-visitor filter (week 2) | open |
 | A2 | Recent popularity predicts test purchases better than popularity over the whole train window | Global popularity vs last-N-days popularity, same harness | open |
-| A3 | Category popularity beats global popularity when the request has an item or category context | Category baseline vs global baseline on buyers with context | open |
+| A3 | Category popularity beats global popularity when the request has an item or category context | Category baseline vs global baseline on buyers with context | **didukung** (2026-12-17, E02 vs E01, pembeli dengan history: Recall@10 test 0,1928 vs 0,0351, val 0,1956 vs 0,0122; `experiments.md`) |
 | A4 | Views and add-to-carts before a purchase are useful signals for that purchase | Item-kNN from co-views vs popularity; ablation of view-based features in the ranker | open |
 | A5 | A ranker on top of several candidate sources beats the best single source | Ranker vs best source on validation, then test, paired test per user | open |
 | A6 | Patterns in 2015 data still say something about a store today | Cannot be tested here. Stated as a limitation in the README | limitation |

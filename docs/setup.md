@@ -14,3 +14,4 @@ Notes:
 - Notebook dijalankan dengan Jupyter dari `~/venvs/ai` (sudah ada) memakai kernel `ecomrec`, jadi Jupyter tidak dipasang ulang di `ecomrec`:
   `JUPYTER_PATH=~/venvs/ecomrec/share/jupyter ~/venvs/ai/bin/jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.kernel_name=ecomrec notebooks/01_eda.ipynb`
   (VS Code cukup memilih interpreter `~/venvs/ecomrec/bin/python`.)
+- MLflow belum dipasang (keputusan 2026-12-17); dipasang nanti saat eksperimen mulai banyak, dan pemasangannya dicatat di tabel di atas.
