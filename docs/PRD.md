@@ -45,10 +45,10 @@ An online store wants to show each visitor the products they are most likely to 
 |---|---|---|
 | AC1 | Every model evaluated by the same harness, same split, same buyers | yes/no |
 | AC2 | Random recommender scores near zero (harness sanity check) | yes/no |
-| AC3 | Final ranker beats global popularity on Recall@10 and NDCG@10, test window, all buyers | beats; margin **to decide** |
-| AC4 | Final ranker beats the best single candidate source on NDCG@10 | bootstrap berpasangan per pembeli (`DESIGN.md`, Significance): selang kepercayaan selisih NDCG@10 tidak mencakup nol; tingkat kepercayaan **to decide** (95% yang biasa) |
+| AC3 | Main model beats global popularity on Recall@10 and NDCG@10, test window, all buyers. Main model = E07-first (diputuskan 2026-12-17, `experiments.md`): echo history pembeli, lalu co-visitation, lalu popularitas bergulir. E08 (LightGBM LambdaRank) hanya reranker opsional untuk pembeli dengan history; ia tidak dipakai sebagai model utama karena R4 gagal di Recall@10 | beats; margin **to decide** |
+| AC4 | The optional reranker (E08), if used, beats the list it reranks, E07-first (the best candidate source), on NDCG@10 | bootstrap berpasangan per pembeli (`DESIGN.md`, Significance): selang kepercayaan selisih NDCG@10 tidak mencakup nol; tingkat kepercayaan **to decide** (95% yang biasa) |
 | AC5 | Results reported separately for new and returning buyers | yes/no |
-| AC6 | Candidate recall@N reported (upper bound for the ranker) | N = 200 (diputuskan 2026-12-17, `configs/eval.yaml`); minimum **to decide** |
+| AC6 | Candidate recall@N reported (upper bound for any reranker) | N = 200 (diputuskan 2026-12-17, `configs/eval.yaml`). Minimum (diputuskan 2026-12-17): candidate recall@200 di test ≥ 0,35 untuk semua pembeli dan ≥ 0,70 untuk pembeli dengan history. Ini batas regresi yang ditetapkan **sesudah** pengukuran, dari hasil E07-first di test (0,3540 dan 0,7117, `experiments.md`), bukan target yang ditulis sebelum eksperimen. Perubahan sumber kandidat berikutnya tidak boleh turun di bawahnya |
 | AC7 | No leakage: all features use only events before the label cutoff, with a pytest that checks it. Event visitor lain boleh dipakai bila terjadi sebelum waktu prediksi, termasuk di jendela val/test (keputusan 2026-12-17, `DESIGN.md`) | test passes |
 | AC8 | `/recommend` p95 latency | < 100 ms |
 | AC9 | `/recommend` never returns an error or an empty list for an unknown visitor (fallback in `flow.md`) | test passes |
