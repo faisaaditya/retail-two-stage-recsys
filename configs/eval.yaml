@@ -1,0 +1,4 @@
+# Aturan harness evaluasi (docs/DESIGN.md, Evaluation standard; cek data di docs/session-gap.md)
+# Dibaca oleh src/recsys/evaluation/harness.py (format key: value sederhana, tanpa library YAML)
+# session_gap_minutes: sesi baru dimulai bila jeda antar event satu visitor lebih dari angka ini.
+session_gap_minutes: 30

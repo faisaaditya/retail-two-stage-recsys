@@ -32,7 +32,7 @@ GET /recommend?user_id=..&k=10[&item_id=..]
 
 | Situation | What the system does | Expected share |
 |---|---|---|
-| New visitor, no context | Global popularity (time window chosen by experiment, see A2 in `research.md`) | most test buyers (about 81% have no prior history) |
+| New visitor, no context | Global popularity (time window chosen by experiment, see A2 in `research.md`) | most test buyers (sekitar 81% pembeli test tanpa event di train + val; 58,9% (623 dari 1.057) pembeli test tanpa event apa pun sebelum sesi pembeliannya, termasuk kunjungan awal di jendela test (`session-gap.md`)) |
 | New visitor with `item_id` | Item-kNN neighbours of that item, then popularity of its category, then global popularity | depends on D1 in `PRD.md` |
 | Returning visitor with only views | Normal path; the ranker uses view features | |
 | `item_id` not in training data | Category popularity if the item's category is known, else global popularity | small (95% of bought items are known) |

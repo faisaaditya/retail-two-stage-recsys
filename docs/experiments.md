@@ -17,7 +17,8 @@ One change per experiment. Every run uses the same harness and split (`DESIGN.md
 | E00 | planned, week 2 | The harness is correct: random scores near zero | Random recommender | none | | | | |
 | E01 | planned, week 2 | Global popularity from the train window is a fair first bar | Global popularity | E00 | | | | |
 | E02 | planned, week 2 | Category popularity beats global popularity (A3) | Category popularity instead of global | E01 | | | | |
-| E03 | planned, week 2 | Cart-echo lower bound: much of the purchase signal is the buyer's own cart and last views (D1). Any complex model must beat this, or it only repeats the cart | Most recent add-to-cart items, then most recent viewed items, before the purchase timestamp; fill the rest with E01 | E01 | | | | |
+| E03 | planned, week 2 | Cart-echo dari kunjungan sebelumnya (cutoff awal sesi pembelian): lebih baik dari E01 untuk pembeli kembali; sama dengan E01 untuk pembeli tanpa history sebelum sesi pembelian (58,9% pembeli test), karena isinya murni popularitas; Recall@10 keseluruhan sedikit di atas 0,24. Menjadi angka pertama yang wajib dikalahkan ranker | Item yang pernah addtocart di kunjungan sebelum sesi pembelian dulu, lalu item yang pernah dilihat, masing-masing dari yang paling baru; sisa slot diisi E01 | E01 | | | | |
+| E03-purchase | planned, week 2 | Pembanding, bukan untuk dibandingkan dengan model lain: dengan cutoff di waktu pembelian pertama, mengulang keranjang dan view di sesi pembelian sudah hampir menyelesaikan tugas (uji "ulangi history sendiri": Recall@10 0,94). Hanya dicatat sebagai bukti tugas itu terlalu mudah | Aturan yang sama dengan E03, tapi `cutoff="purchase"` | none | | | | |
 
 ## Notes per run
 
@@ -31,7 +32,15 @@ Write a few lines per run only when something needs explaining (a surprise, a bu
 
 ### E03
 
-Also report the share of test purchases whose item was in the buyer's cart or views before the purchase: that is the ceiling of cart-echoing.
+Dijalankan dengan cutoff utama (`cutoff="session"`, awal sesi yang berisi pembelian pertama; `DESIGN.md`, `session-gap.md`). Laporkan juga porsi item yang dibeli yang sudah ada di keranjang atau view pembeli sebelum awal sesi pembelian: itu batas atas cart-echo.
+
+Angka acuan dari uji "ulangi history sendiri" tanpa isian popularitas (2026-12-17, belum dicatat sebagai run): Recall@10 semua 0,2416, baru 0,2093, kembali 0,3810, tanpa visitor berat 0,2444, tanpa history 0 (623 pembeli), dengan history 0,5885 (434 pembeli).
+
+Bagian hipotesis "sama dengan E01 untuk pembeli tanpa history" diuji lewat segmen harness "tanpa history": angka E03 dan E01 di segmen itu harus identik. Bagian "lebih baik dari E01" paling jelas terlihat di segmen "dengan history".
+
+### E03-purchase
+
+Sama dengan E03, tapi `cutoff="purchase"`. Angka acuan dari uji yang sama: Recall@10 semua 0,9391. Tidak masuk tabel hasil dan tidak dipakai untuk memilih model.
 
 ## Planned ablations (week 6)
 

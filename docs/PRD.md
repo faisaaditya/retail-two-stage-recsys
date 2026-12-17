@@ -35,7 +35,7 @@ An online store wants to show each visitor the products they are most likely to 
 | Hardware | Laptop, CPU only, about 16 GB RAM, WSL Ubuntu |
 | Latency | p95 < 100 ms for `/recommend` (README) |
 | Memory of the serving process | **to decide** after the first ranker is trained |
-| Cold start | about 81% of test buyers have no prior history; must get useful results |
+| Cold start | sekitar 81% pembeli test tanpa event di train + val; 58,9% (623 dari 1.057) pembeli test tanpa event apa pun sebelum sesi pembeliannya, termasuk kunjungan awal di jendela test (`session-gap.md`); must get useful results |
 | Data | RetailRocket only; item properties hashed except category |
 | Dependencies | minimal; each new one recorded in `docs/setup.md` |
 
@@ -68,7 +68,7 @@ An online store wants to show each visitor the products they are most likely to 
 
 | ID | Question | Why it matters |
 |---|---|---|
-| D1 | Does evaluation use the buyer's events inside the test window before the purchase (session context), or only train + validation history? | With history only, about 81% of buyers get popularity by definition. With session context, item-to-item methods can help them. **Decided 2026-12-17: yes.** Any of the buyer's events strictly before the prediction time (the purchase timestamp) may be used, including test-window session events; nothing at or after it. Same for all models |
+| D1 | Does evaluation use the buyer's events inside the test window before the purchase (session context), or only train + validation history? | With history only, about 81% of buyers (pembeli test tanpa event di train + val) get popularity by definition. With session context, item-to-item methods can help them. **Decided 2026-12-17: yes.** Any of the buyer's events strictly before the prediction time (the purchase timestamp) may be used, including test-window session events; nothing at or after it. Same for all models. Rincian 2026-12-17: waktu prediksi = **awal sesi** (jeda > 30 menit memisah sesi) yang berisi pembelian pertama di jendela evaluasi, jadi event di sesi pembelian itu sendiri tidak dipakai; kunjungan sebelumnya, termasuk di jendela test, tetap boleh. Angka dengan waktu prediksi di pembelian pertama dilaporkan sebagai pembanding (`DESIGN.md`, `session-gap.md`) |
 | D2 | Recall@K denominator: number of bought items, or min(K, bought items)? | Changes the absolute numbers; must be the same for all models. **Diputuskan 2026-12-17:** Recall@10 dihitung per pembeli atas item unik yang ia beli di jendela uji (hit di top-10 dibagi jumlah item unik yang dibeli, bukan min(K, ...)), lalu dirata-rata per pembeli |
-| D3 | Remove bots before evaluation too, or only from training? | Affects which buyers count in the test set. **Diputuskan 2026-12-17:** semua pembeli ikut dievaluasi, plus laporan tambahan tanpa visitor di atas 47 event (p99,9 event per visitor, lihat `bot-threshold.md`). Di train, hanya visitor di atas 47 event yang tidak pernah addtocart atau transaction yang dibuang |
+| D3 | Remove bots before evaluation too, or only from training? | Affects which buyers count in the test set. **Diputuskan 2026-12-17:** semua pembeli ikut dievaluasi, plus laporan tambahan tanpa visitor di atas 47 event (p99,9 event per visitor, lihat `bot-threshold.md`). Di train, hanya visitor di atas 47 event yang tidak pernah addtocart atau transaction yang dibuang. Rincian 2026-12-17: untuk laporan tambahan, 47 event dihitung di jendela evaluasi itu sendiri |
 | D4 | Thresholds marked **to decide** above | Acceptance |

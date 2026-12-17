@@ -9,7 +9,7 @@ Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned*
 | Data loader and schema checks | `src/recsys/data/load.py` | done |
 | Temporal split | `src/recsys/data/split.py` | done |
 | Cleaning (heavy visitors, aturan D3) | `src/recsys/data/clean.py`, ambang di `configs/clean.yaml` | done (2026-12-17) |
-| Metrics and evaluation harness | `src/recsys/evaluation/` | planned, week 2 |
+| Metrics and evaluation harness | `src/recsys/evaluation/` (`metrics.py`, `harness.py`) | done (2026-12-17): Recall@K, NDCG@K, segmen, waktu prediksi di awal sesi pembelian; MAP@10, coverage, long-tail share, candidate recall@N belum |
 | Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | planned, weeks 2 to 4 |
 | Feature builder (shared by training and API) | `src/recsys/features/` | planned, week 5 |
 | Ranker (LightGBM LambdaRank) | `src/recsys/ranker/` | planned, week 5 |
@@ -66,7 +66,7 @@ Errors: `422` for invalid parameters. An unknown `user_id` or `item_id` is not a
 
 ## Configuration
 
-- One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, and `configs/clean.yaml` holds `max_events` (ambang cleaning D3 = 47), read as simple `key: value` lines without a YAML library (`recsys.config.read_simple_yaml`).
+- One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, `configs/clean.yaml` holds `max_events` (ambang cleaning D3 = 47), and `configs/eval.yaml` holds `session_gap_minutes` (30), read as simple `key: value` lines without a YAML library (`recsys.config.read_simple_yaml`).
 - Hyperparameters live in config files only, never as literals in code. A run logs its config to MLflow.
 - A config value changes only with a measurement that justifies it, recorded in `experiments.md`.
 
@@ -76,17 +76,20 @@ These rules apply to every number in the README and in `experiments.md`.
 
 - **Split:** temporal, from `configs/split.yaml` (train, then 14 days validation, then 14 days test). Candidate sources fit on train; the ranker learns from validation labels; final numbers come from test. Final models may refit on train + validation before the test run; write down which.
 - **Evaluated users:** visitors with at least one transaction in the window. Relevant items: the unique items they bought in that window.
+- **Waktu prediksi (diputuskan 2026-12-17):** satu prediksi per pembeli, pada **awal sesi yang berisi pembelian pertamanya** di jendela evaluasi. Sesi baru dimulai bila jeda antar event visitor lebih dari `session_gap_minutes` (30, `configs/eval.yaml`; cek data di `session-gap.md`). Sesi dihitung dari semua event pembeli, jadi bisa mulai sebelum jendela evaluasi. Tugasnya: apa yang akan dibeli di kunjungan ini. Item relevan tetap semua item unik yang ia beli di jendela itu (D2), termasuk yang dibeli belakangan. Di test, 211 dari 1.057 pembeli membeli di lebih dari satu timestamp.
+- **Pembanding:** angka dengan waktu prediksi di pembelian pertama (`cutoff="purchase"`) ikut dilaporkan, tapi tidak dipakai untuk memilih model.
 - **Bot dan evaluasi (keputusan D3 di `PRD.md`, diputuskan 2026-12-17):** semua pembeli ikut dievaluasi, termasuk visitor berat. Laporan tambahan menghitung metrik yang sama tanpa visitor di atas 47 event (p99,9 event per visitor, `bot-threshold.md`).
 - **Cleaning train dan validation (D3, rinciannya diputuskan 2026-12-17):**
   - Ambang 47 adalah p99,9 event per visitor di jendela train. Nilainya diambil dari train saja dan dipakai juga untuk validation.
   - Train: dibuang visitor yang punya lebih dari 47 event di jendela train dan tidak pernah addtocart atau transaction di jendela train. Visitor berat yang pernah addtocart atau transaction tetap ada.
   - Validation: dibersihkan dengan aturan yang sama dan ambang 47 dari train; jumlah event dan syarat addtocart/transaction dihitung di jendela validation. Karena pembeli selalu punya transaction, label pembeli validation tidak ikut terbuang.
   - Test: tidak dibersihkan; semua pembeli test dievaluasi (D3).
-- **History available at prediction time:** every event of the user strictly before the purchase timestamp, test-window session events included (decision D1 in `PRD.md`, decided 2026-12-17). Must be the same for all models.
+- **History available at prediction time:** every event of the user strictly before the prediction time (decision D1 in `PRD.md`, decided 2026-12-17; prediction time = awal sesi pembelian sejak 2026-12-17). Kunjungan sebelumnya di jendela evaluasi ikut terlihat, sesi pembelian itu sendiri tidak. Must be the same for all models.
+- **Antarmuka harness (`recsys.evaluation.harness.evaluate`):** model adalah fungsi `recommend(requests, history, k)` yang menerima `requests` [visitorid, pred_ts] (pred_ts = awal sesi pembelian, atau pembelian pertama untuk pembanding) dan `history` berisi hanya event milik pembeli itu sendiri dengan timestamp < pred_ts, lalu mengembalikan [visitorid, itemid, rank]. Label tidak pernah dikirim ke model. Sinyal dari visitor lain (popularitas, item-kNN, MF) disiapkan pemanggil dari train atau train + val sebelum evaluasi. Pembeli tanpa rekomendasi bernilai 0 dan dihitung di kolom "tanpa rekomendasi".
 - **Recall@K (keputusan D2 di `PRD.md`, diputuskan 2026-12-17):** per pembeli, jumlah item unik yang dibeli di jendela uji yang muncul di top-K, dibagi jumlah item unik yang dibeli (bukan min(K, ...)); lalu dirata-rata per pembeli. Metrik utama K = 10.
 - **NDCG@K:** binary relevance, log2 discount, divided by the ideal DCG for that user, averaged over users.
 - **Also reported:** MAP@10, coverage (unique items recommended / items in catalogue), long-tail share, candidate recall@N.
-- **Segments:** all buyers, returning buyers, new buyers; plus all buyers tanpa visitor di atas 47 event (D3). Popular vs long-tail items for the final model.
+- **Segments:** all buyers, returning buyers, new buyers; plus all buyers tanpa visitor di atas 47 event (D3). Returning = punya event di train + val mentah (sama dengan `research.md`); new = tidak punya. Untuk laporan D3, jumlah event dihitung di jendela evaluasi itu sendiri (diputuskan 2026-12-17; di test: 35 dari 1.057 pembeli). Tanpa history / dengan history (ditambahkan 2026-12-17): pembeli yang tidak / yang punya event di history yang dikirim ke model, yaitu sebelum waktu prediksi; dengan cutoff sesi artinya sebelum sesi pembelian (test: 623 tanpa, 434 dengan). Karena dihitung dari history yang dikirim ke model, visitor yang event train-nya terbuang oleh cleaning ikut tanpa history (test: 1 pembeli kembali). Popular vs long-tail items for the final model.
 - **Seeds:** stochastic models run with seeds 42, 43, 44 (proposed); report mean and standard deviation.
 - **Significance:** paired Wilcoxon signed-rank test on per-user NDCG@10 for the main comparisons.
 - **Results table format:**
