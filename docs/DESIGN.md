@@ -11,8 +11,8 @@ Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned*
 | Cleaning (heavy visitors, aturan D3) | `src/recsys/data/clean.py`, ambang di `configs/clean.yaml` | done (2026-12-17) |
 | Metrics and evaluation harness | `src/recsys/evaluation/` (`metrics.py`, `harness.py`) | done (2026-12-17): Recall@K, NDCG@K, MAP@K, coverage, long-tail share, candidate recall@N, segmen, waktu prediksi di awal sesi pembelian |
 | Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | popularity, category, cart-echo: done (2026-12-17, `baselines.py`, dijalankan oleh `scripts/run_baselines.py`); popularitas bergulir: done (2026-12-17, `recent.py`, `scripts/run_recent_popularity.py`); co-visitation: done (2026-12-17, `covisit.py`, `scripts/run_covisit.py`; diputuskan 2026-12-17: digabung dengan cara "first", yaitu echo dulu lalu co-visitation lalu popularitas bergulir (E07-first, acuan baru); tabel statis dari event sebelum jendela evaluasi; versi bergulir dan tuning parameter tetap ditunda); itemknn, mf: planned, weeks 3 to 4 |
-| Feature builder (shared by training and API) | `src/recsys/features/` | planned, week 5 |
-| Ranker (LightGBM LambdaRank) | `src/recsys/ranker/` | planned, week 5 |
+| Feature builder (shared by training and API) | `src/recsys/features/` | done untuk E08 (2026-12-17): `category.py` (kategori per waktu, R2-a), `build.py` (kandidat E07-first dan 28 fitur); tes kebocoran di `tests/test_features.py` dan `tests/test_category.py` |
+| Ranker (LightGBM LambdaRank) | `src/recsys/ranker/` | in progress (2026-12-17): `lgbm.py`, `scripts/run_ranker.py`, `configs/ranker.yaml`; done sebagai reranker opsional (2026-12-17): validation dan test sudah dijalankan (`experiments.md`, E08: NDCG@10 naik nyata, Recall@10 semua pembeli tidak, jadi R4 tidak terpenuhi). Keputusan 2026-12-17: tidak dipakai sebagai model utama; E07-first tetap model utama, dan ranker disimpan sebagai reranker opsional untuk pembeli dengan history; rancangan dan keputusan R1 sampai R5 di bagian "Rancangan ranker" |
 | API service (FastAPI) | `src/recsys/api/` | planned, week 7 |
 | Demo UI (Streamlit) | `demo/` | planned, week 8 |
 
@@ -66,7 +66,7 @@ Errors: `422` for invalid parameters. An unknown `user_id` or `item_id` is not a
 
 ## Configuration
 
-- One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, `configs/clean.yaml` holds `max_events` (ambang cleaning D3 = 47), `configs/eval.yaml` holds `session_gap_minutes` (30), `long_tail_head_percent` (50) and `candidate_n` (200), `bootstrap_samples` (5000) and `bootstrap_seed` (42), `configs/popularity.yaml` holds `recent_days` (7, popularitas bergulir E04/E05), and `configs/covisit.yaml` holds the co-visitation settings (E06/E07), read as simple `key: value` lines without a YAML library (`recsys.config.read_simple_yaml`).
+- One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, `configs/clean.yaml` holds `max_events` (ambang cleaning D3 = 47), `configs/eval.yaml` holds `session_gap_minutes` (30), `long_tail_head_percent` (50) and `candidate_n` (200), `bootstrap_samples` (5000) and `bootstrap_seed` (42), `configs/popularity.yaml` holds `recent_days` (7, popularitas bergulir E04/E05), `configs/covisit.yaml` holds the co-visitation settings (E06/E07), and `configs/ranker.yaml` holds the ranker settings (E08), read as simple `key: value` lines without a YAML library (`recsys.config.read_simple_yaml`).
 - Hyperparameters live in config files only, never as literals in code. A run logs its config to MLflow. **Keputusan 2026-12-17:** MLflow belum dipasang; dipasang saat eksperimen mulai banyak. Sementara itu config dan angka run dicatat di `experiments.md`.
 - A config value changes only with a measurement that justifies it, recorded in `experiments.md`.
 
@@ -74,7 +74,7 @@ Errors: `422` for invalid parameters. An unknown `user_id` or `item_id` is not a
 
 These rules apply to every number in the README and in `experiments.md`.
 
-- **Split:** temporal, from `configs/split.yaml` (train, then 14 days validation, then 14 days test). Candidate sources fit on train; the ranker learns from validation labels; final numbers come from test. Final models may refit on train + validation before the test run; write down which.
+- **Split:** temporal, from `configs/split.yaml` (train, then 14 days validation, then 14 days test). Candidate sources fit on train; the ranker learns from labels in several 14-day windows at the end of train, and validation is used only to select (R1-b, diputuskan 2026-12-17; bagian "Rancangan ranker"); final numbers come from test. Final models may refit on train + validation before the test run; write down which.
 - **Evaluated users:** visitors with at least one transaction in the window. Relevant items: the unique items they bought in that window.
 - **Waktu prediksi (diputuskan 2026-12-17):** satu prediksi per pembeli, pada **awal sesi yang berisi pembelian pertamanya** di jendela evaluasi. Sesi baru dimulai bila jeda antar event visitor lebih dari `session_gap_minutes` (30, `configs/eval.yaml`; cek data di `session-gap.md`). Sesi dihitung dari semua event pembeli, jadi bisa mulai sebelum jendela evaluasi. Tugasnya: apa yang akan dibeli di kunjungan ini. Item relevan tetap semua item unik yang ia beli di jendela itu (D2), termasuk yang dibeli belakangan. Di test, 211 dari 1.057 pembeli membeli di lebih dari satu timestamp.
 - **Pembanding:** angka dengan waktu prediksi di pembelian pertama (`cutoff="purchase"`) ikut dilaporkan, tapi tidak dipakai untuk memilih model.
@@ -104,6 +104,135 @@ These rules apply to every number in the README and in `experiments.md`.
 | Model | Seg | Recall@10 | NDCG@10 | MAP@10 | Coverage | Run |
 |---|---|---|---|---|---|---|
 | popularity | all | | | | | `<mlflow run id>` |
+
+## Rancangan ranker (usulan 2026-12-17; R1 sampai R5 diputuskan 2026-12-17)
+
+**Keputusan 2026-12-17 (pemilik proyek):**
+
+- **R1 = R1-b:** label diambil dari beberapa jendela 14 hari di akhir train. Validation murni untuk memilih model.
+- **R2 = R2-a:** kategori diperbaiki dulu, yaitu kategori yang berlaku sebelum pred_ts, dengan tes kebocoran AC7.
+- **R3 = R3-b:** langsung LightGBM LambdaRank, tanpa tahap model linear. Menambah `lightgbm` dan `scipy`.
+- **R4:** kriteria keberhasilan seperti di bawah.
+- **R5:** `candidate_n` tetap 200.
+
+Pilihan R1 sampai R5 di bawah dibiarkan sebagai catatan alasannya. Hipotesisnya dicatat sebagai E08 di `experiments.md`.
+
+### Kandidat masuk
+
+Satu daftar per permintaan: E07-first (echo E05, lalu co-visitation, lalu isian E04) sepanjang `candidate_n` (200, `configs/eval.yaml`). Ranker hanya mengurutkan ulang daftar ini, jadi batas atasnya adalah candidate recall@200. Untuk tiap kandidat disimpan juga sumbernya (echo / co-visitation / isian) dan posisinya di daftar E07-first.
+
+Ruang naik yang tersedia (diukur 2026-12-17, validation, E07-first):
+
+- Dari 1.131 pembeli val, hanya 418 yang punya minimal satu item yang dibeli di top-200: 322 dengan history dan 96 tanpa history. Hanya grup ini yang memberi sinyal belajar untuk ranker.
+- Dari 418 itu, 84 pembeli punya item benar di top-200 tapi tidak satu pun di top-10. Mereka sumber utama kenaikan Recall@10.
+- Batas atas Recall@10: candidate recall@200 = 0,3413 di val dan 0,3540 di test, dibanding Recall@10 E07-first 0,2757 dan 0,2772.
+
+### Data latih, label, dan pemilihan model (R1)
+
+Label satu permintaan = item unik yang dibeli pembeli di jendela label (D2). Contoh positif = kandidat yang ada di label; negatif = kandidat lain di daftar yang sama (semua 200, tanpa sampling). Permintaan tanpa positif di top-200 tidak memberi sinyal untuk loss ranking. Permintaan itu dibuang dari data latih, tapi tetap dievaluasi.
+
+Dua opsi jendela label:
+
+- **R1-a: label dari validation saja.** Ini sesuai kalimat lama di Evaluation standard ("the ranker learns from validation labels"). Kandidat dan fitur val dibangun dari train bersih, seperti di E07. Pemilihan model memakai validasi silang 5 lipatan dengan pembagian per pembeli di dalam val. Untuk test, ranker dilatih ulang di seluruh val, dan kandidat test dibangun dari train + val.
+  - Kelebihan: sederhana, sama dengan rencana awal.
+  - Kekurangan: data latih kecil (418 grup bersinyal), dan val dipakai untuk melatih sekaligus memilih, jadi angka val optimis.
+- **R1-b: beberapa jendela label di train, lalu val murni untuk memilih.** Contoh: 4 jendela 14 hari di bagian akhir train. Jendela 14 hari terakhir train bersih saja sudah berisi 1.078 pembeli. Untuk tiap jendela, kandidat dan fitur dibangun dari event sebelum jendela itu, sesuai aturan D1. Val tidak dipakai untuk melatih, hanya untuk memilih fitur dan hiperparameter. Untuk test, ranker dilatih ulang dengan jendela val ikut sebagai jendela label.
+  - Kelebihan: data latih kira-kira 3 sampai 4 kali lebih banyak, dan angka val tidak bias.
+  - Kekurangan: pipeline lebih panjang (tabel co-visitation dan popularitas dibangun per jendela), dan waktu jalan naik. Pola awal train (Mei 2015) mungkin agak berbeda dari Agustus/September.
+
+Usulan: R1-b, karena 418 grup terlalu sedikit untuk memilih model dengan tenang, dan val tetap bersih. Kalau pipeline per jendela dirasa terlalu berat untuk minggu 5, R1-a bisa dipakai lebih dulu dengan catatan bahwa angka val optimis.
+
+### Pencegahan kebocoran (AC7)
+
+- Setiap fitur untuk permintaan (visitor, pred_ts) hanya memakai event dengan timestamp < pred_ts: history pembeli sendiri (D1) dan event semua visitor sebelum pred_ts (aturan 2026-12-17). Statistik yang tidak perlu terbaru boleh dibangun sekali dari event sebelum awal jendela label, seperti tabel co-visitation di E07.
+- Label (pembelian di jendela) tidak pernah masuk fitur, termasuk tidak lewat statistik "pembeli unik per item" yang dihitung sampai akhir jendela.
+- Satu modul fitur (`src/recsys/features/`) dipakai bersama oleh training, evaluasi, dan API.
+- Tes pytest seperti `tests/test_recent.py`: menambah event pada atau sesudah pred_ts, termasuk transaksi label, tidak boleh mengubah satu nilai fitur pun.
+- Test disentuh sekali, setelah semua pilihan dibuat di validation.
+
+### Fitur awal
+
+| Kelompok | Fitur |
+|---|---|
+| Permintaan / pembeli | jumlah event di history per jenis (view, addtocart, transaction); punya history atau tidak; jam sejak event terakhir; jumlah sesi sebelumnya |
+| Pembeli × item | item pernah dilihat / dimasukkan keranjang / dibeli pembeli; jumlah view pembeli pada item; jam sejak interaksi terakhir dengan item; posisi item di daftar echo |
+| Co-visitation | jumlah skor dari semua seed; skor maksimum; jumlah seed yang menghubungkan; peringkat seed terbaik |
+| Item global (sebelum pred_ts) | pembeli unik 7 hari (E04); view 7 hari; rasio pembeli / pemirsa 7 hari; popularitas statis (E01); umur item sejak event pertama; item head (`long_tail_head_percent`) |
+| Kategori | item satu kategori dengan item terbaru pembeli; jumlah event pembeli di kategori item; popularitas kategori 7 hari |
+| Sumber | sumber kandidat (echo / co-visitation / isian) dan posisinya di daftar E07-first |
+
+Properti item lain di-hash, jadi tidak dipakai di versi awal. Properti `available` bisa ditambahkan nanti dengan aturan waktu yang sama dengan kategori.
+
+### Kebocoran kategori (R2)
+
+`load_category_map` memakai `categoryid` terbaru per item, termasuk nilai yang tercatat sesudah pred_ts. Diukur 2026-12-17:
+
+- 23.352 dari 417.053 item (5,6%) pernah berganti kategori. Dari jumlah itu, 13.260 item muncul di event dan 737 pernah dibeli.
+- 2.948 item yang muncul di event baru punya catatan `categoryid` pertama sesudah awal val.
+
+Bagi baseline E02, dampaknya kecil. Bagi ranker lain halnya: fitur kategori dipakai untuk semua 200 kandidat, dan pohon keputusan bisa menemukan pola dari nilai yang bocor. Opsi:
+
+- **R2-a: perbaiki dulu.** Ambil kategori per waktu (nilai terakhir dengan timestamp < pred_ts, lewat `merge_asof`). Item tanpa nilai sebelum pred_ts dianggap tanpa kategori. Usahanya kecil: satu fungsi baru dan satu tes.
+- **R2-b: pakai nilai terbaru, ukur selisihnya.** Hitung fitur dua kali di validation (terbaru vs per waktu), lalu perbaiki hanya kalau hasilnya berbeda.
+- **R2-c: ranker awal tanpa fitur kategori.**
+
+Usulan: R2-a. Karena AC7 meminta tes yang membuktikan tidak ada kebocoran, fitur kategori dengan nilai terbaru tidak akan lulus tes itu.
+
+### Pilihan model (R3)
+
+Paket di `~/venvs/ecomrec` (dicek 2026-12-17 dengan `pip list`): numpy 2.5.5, pandas 3.1.2, matplotlib, pytest, dan pendukung Jupyter. **scikit-learn, LightGBM, XGBoost, dan scipy belum terpasang.**
+
+| Opsi | Dependensi baru | Kelebihan | Kekurangan |
+|---|---|---|---|
+| **R3-a: model linear dengan numpy** (regresi logistik per kandidat, atau RankNet linear berpasangan, ditulis sendiri dengan gradient descent; fitur distandardisasi) | tidak ada | Tanpa paket baru; bobot mudah dibaca; cepat; cocok dengan data latih kecil | Kode optimisasi ditulis dan dites sendiri; tidak menangkap interaksi fitur, kecuali dibuat manual (mis. echo × posisi); biasanya kalah dari pohon di tugas seperti ini |
+| **R3-b: LightGBM LambdaRank** (objektif `lambdarank`, grup per permintaan) | `lightgbm`, yang menarik `scipy` | Langsung mengoptimalkan NDCG; menangkap interaksi dan nilai hilang; sudah tertulis di rencana (tabel Components); standar di sistem dua tahap | Dua paket baru, dicatat di `setup.md`; lebih banyak hiperparameter, rawan overfit dengan 418 grup (R1-a); hasil bisa sedikit berubah antar versi |
+| R3-c: scikit-learn `HistGradientBoostingClassifier` (per kandidat) | `scikit-learn`, yang menarik `scipy`, `joblib`, `threadpoolctl` | Pohon tanpa objektif ranking khusus; API umum | Lebih banyak paket daripada R3-b, padahal tidak punya objektif ranking. Tidak diusulkan |
+
+Usulan bertahap untuk diputuskan:
+
+1. R3-a lebih dulu sebagai ranker pertama. Tanpa dependensi, ia sudah menguji apakah fitur di atas mengalahkan urutan E07-first.
+2. R3-b sesudahnya bila disetujui, dengan R3-a sebagai pembanding.
+
+Kalau tujuan portofolio memang menampilkan LambdaRank, langsung ke R3-b juga masuk akal. Biayanya dua paket baru.
+
+### Putaran kedua di validation (diputuskan 2026-12-17)
+
+Putaran pertama (`experiments.md`, E08) tidak mengalahkan E07-first di validation. Test ditahan, lalu dicoba dua perubahan dengan aturan pemilihan yang ditulis sebelum run:
+
+- **Ranker hanya untuk pembeli dengan history (a):** pembeli tanpa history (tanpa event sebelum pred_ts) tetap mendapat urutan E07-first. Karena ranker hanya dipakai untuk pembeli dengan history, ia juga hanya dilatih dari grup dengan history, dan early stopping memakai grup val dengan history yang punya positif.
+- **Grid (b) dan jumlah jendela:** learning rate {0,05; 0,02} × minimal baris per daun {50; 200} × jumlah jendela label {2; 4; 6} = 12 kombinasi. Parameter lain tetap (31 daun, paling lama 1000 ronde, early stopping 50 ronde, seed 42).
+- **Aturan pilih:** NDCG@10 semua pembeli di validation, dihitung harness, tertinggi; seri dipecah dengan Recall@10. Kombinasi terpilih dan iterasi terbaiknya ditulis ke `configs/ranker.yaml` (`n_windows`, `learning_rate`, `min_data_in_leaf`, `test_boost_round`).
+- **Test** dijalankan sekali dengan kombinasi terpilih, setelah pemilik proyek memeriksa hasil validation. Kalau E08 tetap kalah dari E07-first, hasilnya dicatat apa adanya dan E07-first tetap menjadi model utama.
+- **Hasil dan keputusan (2026-12-17):** di test, NDCG@10 naik nyata tapi Recall@10 semua pembeli tidak, jadi R4 tidak terpenuhi (`experiments.md`, E08). E07-first tetap model utama; E08 disimpan sebagai reranker opsional untuk pembeli dengan history.
+- **Catatan:** 12 kombinasi dipilih di validation yang juga dipakai untuk early stopping, jadi angka val kombinasi terpilih optimis.
+
+### Kriteria keberhasilan (R4)
+
+- **Acuan:** E07-first, harness dan pembeli yang sama.
+- **Utama:** NDCG@10 dan Recall@10 di test, semua pembeli. Bootstrap berpasangan per pembeli (`evaluation/compare.py`, 5.000 kali, seed 42), selang 95% selisih ranker − E07-first di atas nol. Ini sama dengan AC4.
+- **Juga dilaporkan:** MAP@10, per segmen termasuk tanpa history dan dengan history, coverage, dan long-tail share. Untuk segmen tanpa history, ranker hanya bisa mengurutkan ulang isian popularitas.
+- **Syarat tambahan yang diusulkan:** Recall@10 segmen dengan history tidak turun, yaitu selang 95% tidak seluruhnya di bawah nol.
+- **Model stokastik** (R3-b dengan bagging atau subsampling): seed 42, 43, 44; laporkan rata-rata dan simpangan baku (Evaluation standard).
+- Karena ruang naiknya sempit (84 pembeli val), selang bootstrap kemungkinan lebar. Hasil "tidak beda nyata" tetap dicatat apa adanya.
+
+### Langkah implementasi (perkiraan)
+
+1. Bila R2-a dipilih: kategori per waktu (`data/load.py` atau modul baru) dan tes. Sekitar setengah hari.
+2. Pembuat kandidat yang mengembalikan baris [permintaan, item, sumber, posisi, skor co-visitation], bukan hanya peringkat (refaktor kecil `covisit.py`). Sekitar setengah hari.
+3. `src/recsys/features/`: fungsi fitur di tabel di atas dan tes kebocoran. Sekitar 1 sampai 2 hari.
+4. Pembuat data latih untuk R1-a atau R1-b (jendela, label, grup). Sekitar 1 hari (R1-b lebih lama).
+5. `src/recsys/ranker/`: R3-a atau R3-b, dengan hiperparameter di `configs/ranker.yaml`. Sekitar 1 hari.
+6. `scripts/run_ranker.py val|test`: pilih di val, test sekali, bootstrap vs E07-first, tabel per segmen. Catat E08 di `experiments.md`; perubahan dependensi di `setup.md`.
+
+### Keputusan yang dibutuhkan
+
+| ID | Pertanyaan | Usulan |
+|---|---|---|
+| R1 | Jendela label: val saja (R1-a), atau beberapa jendela di train dengan val murni untuk memilih (R1-b)? | R1-b |
+| R2 | Kategori: perbaiki per waktu dulu (R2-a), ukur dulu (R2-b), atau tanpa fitur kategori (R2-c)? | R2-a |
+| R3 | Model: linear numpy (R3-a), LightGBM LambdaRank (R3-b, menambah `lightgbm` + `scipy`), atau bertahap? | bertahap: R3-a lalu R3-b |
+| R4 | Kriteria keberhasilan di atas, termasuk syarat segmen dengan history? | seperti tertulis |
+| R5 | N tetap 200 untuk ranker, atau dicoba lebih pendek (mis. 100) supaya data latih lebih kecil? | tetap 200 (`candidate_n`) |
 
 ## Model card (fill in after the final ranker)
 

@@ -14,6 +14,8 @@ An online store wants to recommend the products a visitor is most likely to **bu
 
 Candidates from several sources (popularity, item-kNN, ALS/BPR, category-based) are merged and re-ranked by a LightGBM LambdaRank model, then served through FastAPI. Evaluation uses a strict time-based split, one pipeline for all models, several seeds and paired significance tests.
 
+Status 2026-12-17: model utama saat ini E07-first (echo history pembeli, lalu co-visitation, lalu popularitas bergulir). Ranker LambdaRank (E08) menaikkan NDCG@10 secara nyata, tapi kenaikan Recall@10-nya tidak nyata, jadi tidak lolos kriteria R4. Ranker disimpan sebagai reranker opsional untuk pembeli dengan history (`docs/experiments.md`).
+
 ## Data
 
 RetailRocket e-commerce dataset (Kaggle dataset `retailrocket/ecommerce-dataset`): `events.csv` (view / addtocart / transaction), `item_properties_part1.csv`, `item_properties_part2.csv` (mostly hashed values) and `category_tree.csv`.

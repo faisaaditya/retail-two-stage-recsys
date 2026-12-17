@@ -23,6 +23,7 @@ One change per experiment. Every run uses the same harness and split (`DESIGN.md
 | E05 | 2026-12-17 | E03 dengan isian E04: sama dengan E04 untuk pembeli tanpa history, dan tidak lebih buruk dari E03 untuk pembeli dengan history | Sisa slot E03 diisi E04 (N yang sama), bukan E01 | E03 | 0,2709 / 0,2377 / 0,4143 | 0,2430 / 0,2182 / 0,3497 | belum (MLflow belum dipasang); `scripts/run_recent_popularity.py` | |
 | E06 | 2026-12-17 | Co-visitation (item yang dilihat bersama dalam satu sesi oleh visitor lain) menaikkan candidate recall@200 pembeli dengan history di atas E05 (test 0,6670). Untuk pembeli tanpa history tidak berubah (0,1049), karena mereka tidak punya item awal | Kandidat co-visitation dari 5 item terbaru di history pembeli, lalu isian E04; terpilih: skor mentah, bobot seragam | E05 | 0,0716 / 0,0620 / 0,1132 | 0,0441 / 0,0385 / 0,0680 | belum (MLflow belum dipasang); `scripts/run_covisit.py` || drop sebagai model tunggal; dipakai sebagai sumber kandidat di E07-first (diputuskan 2026-12-17) |
 | E07 | 2026-12-17 | Menggabungkan echo E05 dan co-visitation: Recall@10 tidak lebih rendah dari E05 dan candidate recall@200 lebih tinggi | Echo E05 + co-visitation, dua cara gabung dihitung berdampingan ("first" dan "interleave"), lalu isian E04. Angka di kolom ini: "first" (interleave: 0,2722 / 0,2426 / 0,4002 dan 0,2387 / 0,2168 / 0,3331) | E05 | 0,2772 / 0,2444 / 0,4186 | 0,2457 / 0,2211 / 0,3516 | belum (MLflow belum dipasang); `scripts/run_covisit.py` || keep: E07-first menjadi acuan baru, cara gabung "first"; interleave tidak dipakai (diputuskan 2026-12-17) |
+| E08 | 2026-12-17 | Ranker di atas 200 kandidat E07-first menaikkan NDCG@10 dan Recall@10 test di atas E07-first (bootstrap, selang 95% di atas nol), tanpa menurunkan Recall@10 pembeli dengan history. Kenaikan terbatas: batas atas Recall@10 = candidate recall@200 (val 0,3413; test 0,3540), dan di val hanya 84 pembeli punya item benar di top-200 tapi tidak di top-10 | Urutan E07-first diganti skor LightGBM LambdaRank, hanya untuk pembeli dengan history (putaran kedua; 4 jendela, learning rate 0,02, 388 ronde); label dari beberapa jendela 14 hari di akhir train, pemilihan di validation, kategori per waktu (keputusan R1 sampai R5 2026-12-17, `DESIGN.md`, Rancangan ranker) | E07-first | 0,2815 / 0,2465 / 0,4326 | 0,2524 / 0,2238 / 0,3754 | belum (MLflow belum dipasang); `scripts/run_ranker.py` || tidak dipakai sebagai model utama (R4 gagal di Recall@10); disimpan sebagai reranker opsional untuk pembeli dengan history (diputuskan 2026-12-17) |
 
 ## Notes per run
 
@@ -456,6 +457,258 @@ Bacaan:
   4. Empat parameter tetap (5 item awal, 100 tetangga, 30 item per sesi, bobot intent 1/3/5) belum dituning, karena selisih antar varian di grid kecil.
   5. **Terbuka:** cara membantu 623 pembeli tanpa history dibahas terpisah. Salah satu opsi, memberi model item pertama dari sesi pembelian sebagai konteks, mengubah D1, jadi belum dikerjakan.
 - A4 di `research.md` diubah menjadi "didukung sebagian": bagian kandidat terjawab, ablation fitur view di ranker belum.
+
+### E08 (ranker LightGBM LambdaRank)
+
+Ditulis sebelum run (2026-12-17). Rancangan dan keputusan R1 sampai R5 ada di `DESIGN.md`, bagian Rancangan ranker.
+
+- **Kandidat:** E07-first sepanjang 200 (`candidate_n`), dibuat ulang oleh `features/build.py`. Urutannya diuji sama dengan `covisit_model(..., "first")`.
+- **Fitur:** 28 kolom di `features/build.py` (`FEATURES`). Tes kebocoran AC7 ada di `tests/test_features.py` dan `tests/test_category.py`. Dua penyederhanaan dari daftar di rancangan:
+  - "item head" tidak dipakai sebagai fitur terpisah, karena ia ambang dari urutan popularitas statis yang sudah ada sebagai `i_static_rank`;
+  - popularitas kategori = jumlah transaksi 7 hari di kategori itu, bukan pembeli unik.
+- **Jendela label (R1-b):** jendela 14 hari berurutan mundur dari awal validation. Untuk tiap jendela, tabel co-visitation dan popularitas statis dibangun dari train bersih sebelum jendela. Train bersih dibersihkan dengan hitungan seluruh jendela train (D3), jadi pemilihan visitor yang dibuang ikut memakai event sesudah jendela label. Pengaruhnya diperkirakan kecil, karena yang dibuang hanya visitor tanpa addtocart dan transaction.
+- **Model:** LightGBM 4.6.0 `lambdarank`, label biner, satu grup per pembeli. Hiperparameter awal di `configs/ranker.yaml` (learning rate 0,05, 31 daun, minimal 50 baris per daun). Deterministik, jadi satu seed.
+- **Validation:** hanya untuk memilih. Early stopping memakai NDCG@10 grup val yang punya positif (paling lama 1000 ronde, berhenti setelah 50 ronde tanpa naik). Jumlah jendela 2, 4, dan 6 dihitung berdampingan. Jumlah jendela untuk test **tidak** dipilih di sini; itu keputusan pemilik proyek.
+- **Test:** sekali, setelah jumlah jendela diputuskan. Ranker dilatih ulang dengan jendela val ikut sebagai jendela label, dengan jumlah ronde = iterasi terbaik di validation (`test_boost_round`).
+- **Kriteria (R4):** dibanding E07-first di test, selang 95% bootstrap berpasangan untuk NDCG@10 dan Recall@10 semua pembeli di atas nol, dan Recall@10 pembeli dengan history tidak turun (selang tidak seluruhnya di bawah nol).
+
+Hasil validation (2026-12-17, `python scripts/run_ranker.py val`, 808 detik). Test **belum** dijalankan.
+
+Jendela label train (grup berpositif = pembeli dengan minimal satu item yang dibeli di 200 kandidat):
+
+| Jendela | Periode | Pembeli | Grup berpositif | Baris latih |
+|---|---|---|---|---|
+| 1 | 2015-08-07 s.d. 2015-08-21 | 1.078 | 435 | 87.000 |
+| 2 | 2015-07-24 s.d. 2015-08-07 | 1.354 | 591 | 118.200 |
+| 3 | 2015-07-10 s.d. 2015-07-24 | 1.326 | 503 | 100.600 |
+| 4 | 2015-06-26 s.d. 2015-07-10 | 1.305 | 516 | 103.200 |
+| 5 | 2015-06-12 s.d. 2015-06-26 | 1.355 | 515 | 103.000 |
+| 6 | 2015-05-29 s.d. 2015-06-12 | 1.198 | 492 | 98.400 |
+
+Early stopping berhenti sangat awal: iterasi terbaik 33 (2 jendela), 10 (4 jendela), dan 14 (6 jendela). NDCG@10 grup val berpositif: 0,6501, 0,6573, dan 0,6584. E07-first yang dibuat ulang oleh `features/build.py` memberi angka yang sama dengan E07-first di `run_covisit.py` (Recall@10 val 0,2757).
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |
+|---|---|---|---|---|---|
+| E07-first | semua | 1,131 | 0,2757 | 0,2370 | 0,2196 |
+| E07-first | baru | 938 | 0,2347 | 0,2010 | 0,1865 |
+| E07-first | kembali | 193 | 0,4748 | 0,4119 | 0,3807 |
+| E07-first | semua tanpa berat (D3) | 1,090 | 0,2753 | 0,2370 | 0,2204 |
+| E07-first | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 |
+| E07-first | dengan history | 425 | 0,6508 | 0,5884 | 0,5560 |
+| E08 (2 jendela) | semua | 1,131 | 0,2634 | 0,2340 | 0,2193 |
+| E08 (2 jendela) | baru | 938 | 0,2188 | 0,1959 | 0,1846 |
+| E08 (2 jendela) | kembali | 193 | 0,4802 | 0,4193 | 0,3879 |
+| E08 (2 jendela) | semua tanpa berat (D3) | 1,090 | 0,2632 | 0,2341 | 0,2201 |
+| E08 (2 jendela) | tanpa history | 706 | 0,0284 | 0,0187 | 0,0149 |
+| E08 (2 jendela) | dengan history | 425 | 0,6538 | 0,5916 | 0,5587 |
+| E08 (4 jendela) | semua | 1,131 | 0,2708 | 0,2365 | 0,2202 |
+| E08 (4 jendela) | baru | 938 | 0,2274 | 0,1997 | 0,1870 |
+| E08 (4 jendela) | kembali | 193 | 0,4812 | 0,4153 | 0,3814 |
+| E08 (4 jendela) | semua tanpa berat (D3) | 1,090 | 0,2710 | 0,2364 | 0,2209 |
+| E08 (4 jendela) | tanpa history | 706 | 0,0407 | 0,0238 | 0,0179 |
+| E08 (4 jendela) | dengan history | 425 | 0,6529 | 0,5897 | 0,5562 |
+| E08 (6 jendela) | semua | 1,131 | 0,2700 | 0,2360 | 0,2194 |
+| E08 (6 jendela) | baru | 938 | 0,2294 | 0,1998 | 0,1863 |
+| E08 (6 jendela) | kembali | 193 | 0,4672 | 0,4120 | 0,3801 |
+| E08 (6 jendela) | semua tanpa berat (D3) | 1,090 | 0,2703 | 0,2359 | 0,2201 |
+| E08 (6 jendela) | tanpa history | 706 | 0,0450 | 0,0238 | 0,0161 |
+| E08 (6 jendela) | dengan history | 425 | 0,6438 | 0,5885 | 0,5570 |
+
+Selisih berpasangan terhadap E07-first (bootstrap, selang 95%):
+
+| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |
+|---|---|---|---|---|---|
+| E08 (2 jendela) | semua | recall@10 | -0,0123 | [-0,0204, -0,0046] | 7 / 20 |
+| E08 (2 jendela) | semua | ndcg@10 | -0,0029 | [-0,0069, 0,0011] | 32 / 39 |
+| E08 (2 jendela) | tanpa history | recall@10 | -0,0215 | [-0,0339, -0,0102] | 2 / 19 |
+| E08 (2 jendela) | tanpa history | ndcg@10 | -0,0066 | [-0,0129, -0,0007] | 12 / 25 |
+| E08 (2 jendela) | dengan history | recall@10 | 0,0030 | [-0,0041, 0,0102] | 5 / 1 |
+| E08 (2 jendela) | dengan history | ndcg@10 | 0,0032 | [-0,0001, 0,0071] | 20 / 14 |
+| E08 (4 jendela) | semua | recall@10 | -0,0049 | [-0,0134, 0,0037] | 14 / 18 |
+| E08 (4 jendela) | semua | ndcg@10 | -0,0005 | [-0,0043, 0,0034] | 35 / 31 |
+| E08 (4 jendela) | tanpa history | recall@10 | -0,0092 | [-0,0220, 0,0035] | 8 / 15 |
+| E08 (4 jendela) | tanpa history | ndcg@10 | -0,0015 | [-0,0074, 0,0044] | 21 / 21 |
+| E08 (4 jendela) | dengan history | recall@10 | 0,0021 | [-0,0064, 0,0114] | 6 / 3 |
+| E08 (4 jendela) | dengan history | ndcg@10 | 0,0012 | [-0,0020, 0,0045] | 14 / 10 |
+| E08 (6 jendela) | semua | recall@10 | -0,0057 | [-0,0127, 0,0009] | 12 / 15 |
+| E08 (6 jendela) | semua | ndcg@10 | -0,0010 | [-0,0045, 0,0025] | 44 / 36 |
+| E08 (6 jendela) | tanpa history | recall@10 | -0,0049 | [-0,0149, 0,0050] | 7 / 9 |
+| E08 (6 jendela) | tanpa history | ndcg@10 | -0,0016 | [-0,0071, 0,0036] | 22 / 20 |
+| E08 (6 jendela) | dengan history | recall@10 | -0,0070 | [-0,0157, -0,0003] | 5 / 6 |
+| E08 (6 jendela) | dengan history | ndcg@10 | 0,0001 | [-0,0035, 0,0034] | 22 / 16 |
+
+Pentingnya fitur (porsi gain, E08 4 jendela; fitur dengan porsi 0 tidak ditulis):
+
+| Fitur | Porsi gain |
+|---|---|
+| src_pos | 0,6742 |
+| ui_echo_pos | 0,1452 |
+| u_hours_since_last | 0,0932 |
+| ui_hours_since_last | 0,0396 |
+| i_static_rank | 0,0116 |
+| i_views_7d | 0,0071 |
+| i_age_hours | 0,0045 |
+| i_viewers_7d | 0,0039 |
+| i_carts_7d | 0,0037 |
+| cv_max | 0,0031 |
+| i_buyers_7d | 0,0028 |
+| i_conv_7d | 0,0026 |
+| c_user_events | 0,0023 |
+| c_buys_7d | 0,0017 |
+| c_same_as_latest | 0,0014 |
+| u_views | 0,0014 |
+| u_carts | 0,0008 |
+| cv_score | 0,0006 |
+| u_buys | 0,0003 |
+| ui_views | 0,0001 |
+
+Bacaan:
+
+- **Tidak ada varian E08 yang lebih baik dari E07-first di validation.**
+  - Semua pembeli: Recall@10 turun 0,0049 sampai 0,0123, dan NDCG@10 praktis sama.
+  - 2 jendela: penurunan Recall@10 nyata (selang di bawah nol).
+  - 4 dan 6 jendela: selangnya mencakup nol.
+- **Kerugian terutama dari pembeli tanpa history.** Ranker mengubah urutan isian popularitas bergulir, padahal untuk pembeli tanpa history hampir tidak ada fitur yang membedakan kandidat. Pada 2 jendela, Recall@10 segmen ini turun 0,0215 (selang di bawah nol).
+- **Pembeli dengan history naik sedikit** pada 2 dan 4 jendela (Recall@10 +0,0030 dan +0,0021), tapi selangnya mencakup nol. Pada 6 jendela, Recall@10 segmen ini turun (selang di bawah nol).
+- **Model hampir hanya memakai posisi E07-first** (`src_pos`, 67% gain), lalu posisi echo dan jarak waktu. Ditambah early stopping yang berhenti di 10 sampai 33 ronde, ini menunjukkan sinyal tambahan dari fitur lain lemah atau tidak stabil antar jendela.
+- Jumlah jendela untuk test belum dipilih, dan test belum dijalankan.
+
+Putaran kedua di validation, ditulis sebelum run (keputusan pemilik proyek 2026-12-17: test ditahan; coba (a) dan (b); (c) ranker tanpa `src_pos` ditunda; jumlah jendela dipilih di validation dengan aturan yang sama):
+
+- **Ranker hanya untuk pembeli dengan history (a):** pembeli tanpa history (tanpa event sebelum pred_ts) tetap mendapat urutan E07-first. Karena ranker hanya dipakai untuk pembeli dengan history, ia juga hanya dilatih dari grup dengan history, dan early stopping memakai grup val dengan history yang punya positif.
+- **Grid (b) dan jumlah jendela:** learning rate {0,05; 0,02} × minimal baris per daun {50; 200} × jumlah jendela label {2; 4; 6} = 12 kombinasi. Parameter lain tetap (31 daun, paling lama 1000 ronde, early stopping 50 ronde, seed 42).
+- **Aturan pilih:** NDCG@10 semua pembeli di validation, dihitung harness, tertinggi; seri dipecah dengan Recall@10. Kombinasi terpilih dan iterasi terbaiknya ditulis ke `configs/ranker.yaml` (`n_windows`, `learning_rate`, `min_data_in_leaf`, `test_boost_round`).
+- **Test** dijalankan sekali dengan kombinasi terpilih, setelah pemilik proyek memeriksa hasil validation. Kalau E08 tetap kalah dari E07-first, hasilnya dicatat apa adanya dan E07-first tetap menjadi model utama.
+- **Catatan:** 12 kombinasi dipilih di validation yang juga dipakai untuk early stopping, jadi angka val kombinasi terpilih optimis.
+
+Hasil putaran kedua (2026-12-17, `python scripts/run_ranker.py val2`, 736 detik). Test **belum** dijalankan.
+
+Grup berpositif dengan history per jendela: 343, 458, 401, 419, 406, dan 380 (jendela 1 sampai 6).
+
+| Jendela | Learning rate | Min. baris per daun | Iterasi terbaik | NDCG@10 semua | Recall@10 semua | Recall@10 dengan history |
+|---|---|---|---|---|---|---|
+| E07-first | | | | 0,2370 | 0,2757 | 0,6508 |
+| 2 | 0,05 | 50 | 31 | 0,2376 | 0,2758 | 0,6512 |
+| 2 | 0,05 | 200 | 68 | 0,2383 | 0,2767 | 0,6536 |
+| 2 | 0,02 | 50 | 65 | 0,2378 | 0,2755 | 0,6504 |
+| 2 | 0,02 | 200 | 121 | 0,2386 | 0,2773 | 0,6551 |
+| 4 | 0,05 | 50 | 105 | 0,2404 | 0,2772 | 0,6547 |
+| 4 | 0,05 | 200 | 113 | 0,2410 | 0,2774 | 0,6553 |
+| 4 | 0,02 | 50 | 388 | 0,2415 | 0,2769 | 0,6541 |
+| 4 | 0,02 | 200 | 215 | 0,2398 | 0,2767 | 0,6535 |
+| 6 | 0,05 | 50 | 145 | 0,2413 | 0,2771 | 0,6546 |
+| 6 | 0,05 | 200 | 129 | 0,2406 | 0,2762 | 0,6522 |
+| 6 | 0,02 | 50 | 45 | 0,2385 | 0,2769 | 0,6540 |
+| 6 | 0,02 | 200 | 142 | 0,2389 | 0,2768 | 0,6538 |
+
+Terpilih menurut aturan: 4 jendela, learning rate 0,02, minimal 50 baris per daun, 388 ronde (ditulis ke `configs/ranker.yaml`). Hasil terpilih (E08b) dibanding E07-first:
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |
+|---|---|---|---|---|---|
+| E07-first | semua | 1,131 | 0,2757 | 0,2370 | 0,2196 |
+| E07-first | baru | 938 | 0,2347 | 0,2010 | 0,1865 |
+| E07-first | kembali | 193 | 0,4748 | 0,4119 | 0,3807 |
+| E07-first | semua tanpa berat (D3) | 1,090 | 0,2753 | 0,2370 | 0,2204 |
+| E07-first | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 |
+| E07-first | dengan history | 425 | 0,6508 | 0,5884 | 0,5560 |
+| E08b (4 jendela, lr 0,02, min 50) | semua | 1,131 | 0,2769 | 0,2415 | 0,2245 |
+| E08b (4 jendela, lr 0,02, min 50) | baru | 938 | 0,2354 | 0,2041 | 0,1906 |
+| E08b (4 jendela, lr 0,02, min 50) | kembali | 193 | 0,4787 | 0,4232 | 0,3893 |
+| E08b (4 jendela, lr 0,02, min 50) | semua tanpa berat (D3) | 1,090 | 0,2753 | 0,2410 | 0,2255 |
+| E08b (4 jendela, lr 0,02, min 50) | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 |
+| E08b (4 jendela, lr 0,02, min 50) | dengan history | 425 | 0,6541 | 0,6005 | 0,5689 |
+
+Selisih berpasangan terhadap E07-first (bootstrap, selang 95%):
+
+| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |
+|---|---|---|---|---|---|
+| E08b (4 jendela, lr 0,02, min 50) | semua | recall@10 | 0,0013 | [-0,0027, 0,0049] | 11 / 4 |
+| E08b (4 jendela, lr 0,02, min 50) | semua | ndcg@10 | 0,0045 | [0,0010, 0,0081] | 45 / 25 |
+| E08b (4 jendela, lr 0,02, min 50) | tanpa history | recall@10 | 0,0000 | [0,0000, 0,0000] | 0 / 0 |
+| E08b (4 jendela, lr 0,02, min 50) | tanpa history | ndcg@10 | 0,0000 | [0,0000, 0,0000] | 0 / 0 |
+| E08b (4 jendela, lr 0,02, min 50) | dengan history | recall@10 | 0,0033 | [-0,0065, 0,0137] | 11 / 4 |
+| E08b (4 jendela, lr 0,02, min 50) | dengan history | ndcg@10 | 0,0120 | [0,0027, 0,0216] | 45 / 25 |
+
+Pentingnya fitur (porsi gain, 10 fitur teratas):
+
+| Fitur | Porsi gain |
+|---|---|
+| ui_echo_pos | 0,7259 |
+| ui_hours_since_last | 0,0943 |
+| src_pos | 0,0687 |
+| u_hours_since_last | 0,0138 |
+| i_static_rank | 0,0126 |
+| c_user_events | 0,0099 |
+| i_views_7d | 0,0078 |
+| i_age_hours | 0,0070 |
+| u_views | 0,0067 |
+| i_carts_7d | 0,0065 |
+
+Bacaan:
+
+- **Dengan ranker hanya untuk pembeli dengan history, semua 12 kombinasi sama atau lebih baik dari E07-first** untuk NDCG@10 semua pembeli (0,2376 sampai 0,2415, vs 0,2370). Kerugian di pembeli tanpa history hilang, karena urutan mereka tetap E07-first.
+- **E08b:**
+  - NDCG@10 naik +0,0045 untuk semua pembeli (selang [0,0010; 0,0081]) dan +0,0120 untuk pembeli dengan history (selang [0,0027; 0,0216]). Kedua selang di atas nol.
+  - Recall@10 naik sedikit (+0,0013 untuk semua pembeli), tapi selangnya mencakup nol.
+  - Artinya ranker terutama memindahkan item yang dibeli ke posisi lebih atas di dalam top-10, bukan memasukkan item baru ke top-10.
+- **Kenaikan ini kecil dan optimis.** Selisih antar kombinasi kecil (NDCG@10 0,2376 sampai 0,2415), dan kombinasi dipilih di validation yang juga dipakai untuk early stopping. Kriteria R4 juga meminta Recall@10 semua pembeli naik nyata, dan di validation itu belum terpenuhi.
+- **Model sekarang terutama memakai posisi item di daftar echo pembeli** (`ui_echo_pos`, 73% gain) dan jarak waktu ke interaksi terakhir dengan item itu. Posisi E07-first (`src_pos`) tinggal 7%.
+
+Test, dijalankan sekali (2026-12-17, `python scripts/run_ranker.py test`, 605 detik). Config tidak diubah sebelum atau sesudah run. Ranker dilatih ulang dari jendela val + 4 jendela train (hanya grup dengan history yang punya positif), 388 ronde. Tabel co-visitation dibangun dari train bersih + val bersih, sama seperti E07 di test.
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |
+|---|---|---|---|---|---|
+| E07-first | semua | 1,057 | 0,2772 | 0,2457 | 0,2276 |
+| E07-first | baru | 858 | 0,2444 | 0,2211 | 0,2070 |
+| E07-first | kembali | 199 | 0,4186 | 0,3516 | 0,3165 |
+| E07-first | semua tanpa berat (D3) | 1,022 | 0,2797 | 0,2480 | 0,2310 |
+| E07-first | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 |
+| E07-first | dengan history | 434 | 0,6320 | 0,5699 | 0,5346 |
+| E08 | semua | 1,057 | 0,2815 | 0,2524 | 0,2352 |
+| E08 | baru | 858 | 0,2465 | 0,2238 | 0,2095 |
+| E08 | kembali | 199 | 0,4326 | 0,3754 | 0,3457 |
+| E08 | semua tanpa berat (D3) | 1,022 | 0,2843 | 0,2551 | 0,2389 |
+| E08 | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 |
+| E08 | dengan history | 434 | 0,6425 | 0,5861 | 0,5529 |
+
+Selisih berpasangan terhadap E07-first (bootstrap, selang 95%):
+
+| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |
+|---|---|---|---|---|---|
+| E08 | semua | recall@10 | 0,0043 | [-0,0006, 0,0097] | 10 / 6 |
+| E08 | semua | ndcg@10 | 0,0067 | [0,0025, 0,0110] | 45 / 29 |
+| E08 | tanpa history | recall@10 | 0,0000 | [0,0000, 0,0000] | 0 / 0 |
+| E08 | tanpa history | ndcg@10 | 0,0000 | [0,0000, 0,0000] | 0 / 0 |
+| E08 | dengan history | recall@10 | 0,0105 | [-0,0014, 0,0227] | 10 / 6 |
+| E08 | dengan history | ndcg@10 | 0,0162 | [0,0065, 0,0270] | 45 / 29 |
+
+Pentingnya fitur (porsi gain, 10 fitur teratas):
+
+| Fitur | Porsi gain |
+|---|---|
+| ui_echo_pos | 0,7476 |
+| ui_hours_since_last | 0,0852 |
+| src_pos | 0,0660 |
+| i_static_rank | 0,0133 |
+| u_hours_since_last | 0,0121 |
+| c_user_events | 0,0102 |
+| i_views_7d | 0,0064 |
+| u_views | 0,0064 |
+| i_age_hours | 0,0063 |
+| i_carts_7d | 0,0057 |
+
+Bacaan terhadap kriteria R4:
+
+| Syarat R4 | Hasil test | Terpenuhi |
+|---|---|---|
+| NDCG@10 semua pembeli: selang 95% di atas nol | +0,0067 [0,0025; 0,0110] | ya |
+| Recall@10 semua pembeli: selang 95% di atas nol | +0,0043 [−0,0006; 0,0097] | **tidak** (selang mencakup nol) |
+| Recall@10 pembeli dengan history tidak turun (selang tidak seluruhnya di bawah nol) | +0,0105 [−0,0014; 0,0227] | ya |
+
+- **E08 tidak lolos R4 sebagaimana ditulis**, karena kenaikan Recall@10 semua pembeli tidak nyata. Kenaikan NDCG@10 nyata, jadi syarat AC4 di `PRD.md` (NDCG@10 di atas sumber tunggal terbaik, selang tidak mencakup nol) terpenuhi.
+- Arah hasil test sama dengan validation, dan sedikit lebih besar: NDCG@10 +0,0067 di test vs +0,0045 di val; untuk pembeli dengan history +0,0162 vs +0,0120. Ranker terutama menaikkan posisi item yang dibeli di dalam top-10.
+- Pembeli tanpa history (623) sama persis dengan E07-first, sesuai rancangan putaran kedua.
+- **Keputusan 2026-12-17 (pemilik proyek):** tidak dipakai sebagai model utama (R4 gagal di Recall@10); disimpan sebagai reranker opsional untuk pembeli dengan history. E07-first tetap model utama. Alasannya: R4 ditetapkan sebelum test, jadi patokan tidak diganti ke AC4 sesudah melihat hasil; dan karena Recall@10 tidak naik nyata, ranker baru terbukti menata ulang urutan, belum menemukan item yang lebih tepat. Batasnya ada di tahap kandidat, terutama untuk pembeli tanpa history.
 
 ### E03-purchase
 

@@ -69,18 +69,33 @@ def build_covisitation(
     return {a: (g["itemid_b"].to_numpy(), g["score"].to_numpy()) for a, g in score.groupby("itemid_a", sort=False)}
 
 
-def covisit_lists(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int, list[int]]:
-    """Per visitor di history: item hasil co-visitation, skor tertinggi dulu (seri: itemid kecil)."""
+def covisit_scores(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int, dict[int, list[float]]]:
+    """Per visitor di history: item -> [skor, skor mentah maksimum, jumlah seed, peringkat seed terbaik].
+
+    skor = jumlah (skor mentah seed -> item) / peringkat seed; dipakai untuk mengurutkan co-visitation.
+    """
     h = _latest_first(history).drop_duplicates(["visitorid", "itemid"])
     out = {}
     for v, g in h.groupby("visitorid", sort=False):
-        scores: dict[int, float] = {}
+        scores: dict[int, list[float]] = {}
         for rank, seed in enumerate(g["itemid"].tolist()[:n_seeds], start=1):
             if seed in table:
                 for b, s in zip(*table[seed]):
-                    scores[int(b)] = scores.get(int(b), 0.0) + s / rank
-        out[v] = [b for b, _ in sorted(scores.items(), key=lambda x: (-x[1], x[0]))]
+                    st = scores.get(int(b))
+                    if st is None:
+                        scores[int(b)] = [s / rank, s, 1, rank]
+                    else:
+                        st[0] += s / rank
+                        st[1] = max(st[1], s)
+                        st[2] += 1
+        out[v] = scores
     return out
+
+
+def covisit_lists(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int, list[int]]:
+    """Per visitor di history: item hasil co-visitation, skor tertinggi dulu (seri: itemid kecil)."""
+    return {v: [b for b, _ in sorted(sc.items(), key=lambda x: (-x[1][0], x[0]))]
+            for v, sc in covisit_scores(history, table, n_seeds).items()}
 
 
 def covisit_model(

@@ -68,12 +68,8 @@ def validate_events(df: pd.DataFrame) -> None:
         raise DataError("events.csv: transaction rows without transactionid")
 
 
-def load_category_map(raw_dir: Path, chunksize: int = 2_000_000) -> pd.Series:
-    """Return itemid -> categoryid, using each item's most recent categoryid value.
-
-    The property files are large, so they are read in chunks and only the
-    `categoryid` rows are kept.
-    """
+def _read_category_rows(raw_dir: Path, chunksize: int) -> pd.DataFrame:
+    """Semua baris `categoryid` dari file properti: timestamp, itemid, value (string)."""
     parts = []
     for name in PROPERTY_FILES:
         path = Path(raw_dir) / name
@@ -84,13 +80,40 @@ def load_category_map(raw_dir: Path, chunksize: int = 2_000_000) -> pd.Series:
             chunksize=chunksize,
         ):
             parts.append(chunk.loc[chunk["property"] == "categoryid", ["timestamp", "itemid", "value"]])
-    cats = pd.concat(parts, ignore_index=True)
+    return pd.concat(parts, ignore_index=True)
+
+
+def load_category_map(raw_dir: Path, chunksize: int = 2_000_000) -> pd.Series:
+    """Return itemid -> categoryid, using each item's most recent categoryid value.
+
+    The property files are large, so they are read in chunks and only the
+    `categoryid` rows are kept. Nilai terbaru bisa tercatat sesudah waktu prediksi
+    (kebocoran kecil, `DESIGN.md`); dipakai E02. Ranker memakai `load_category_history`
+    dan `recsys.features.category.category_at`.
+    """
+    cats = _read_category_rows(raw_dir, chunksize)
     latest = cats.sort_values("timestamp", kind="stable").drop_duplicates("itemid", keep="last")
     return pd.Series(
         pd.to_numeric(latest["value"]).astype("int64").to_numpy(),
         index=latest["itemid"].to_numpy(),
         name="categoryid",
     ).rename_axis("itemid")
+
+
+def load_category_history(raw_dir: Path, chunksize: int = 2_000_000) -> pd.DataFrame:
+    """Semua catatan kategori item: itemid, timestamp, categoryid; urut menurut timestamp.
+
+    Dipakai untuk kategori per waktu (`recsys.features.category.category_at`), supaya
+    fitur hanya melihat nilai yang tercatat sebelum waktu prediksi (keputusan R2-a, 2026-12-17).
+    Baris berurutan dengan nilai sama untuk item yang sama tetap disimpan; tidak memengaruhi hasil.
+    """
+    cats = _read_category_rows(raw_dir, chunksize)
+    out = pd.DataFrame({
+        "itemid": cats["itemid"].to_numpy(),
+        "timestamp": cats["timestamp"].to_numpy(),
+        "categoryid": pd.to_numeric(cats["value"]).astype("int64").to_numpy(),
+    })
+    return out.sort_values(["timestamp", "itemid"], kind="stable").reset_index(drop=True)
 
 
 def load_category_tree(raw_dir: Path) -> pd.DataFrame:
