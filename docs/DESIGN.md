@@ -8,7 +8,7 @@ Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned*
 |---|---|---|
 | Data loader and schema checks | `src/recsys/data/load.py` | done |
 | Temporal split | `src/recsys/data/split.py` | done |
-| Cleaning (heavy visitors, aturan D3) | `src/recsys/data/clean.py` | planned, week 2 |
+| Cleaning (heavy visitors, aturan D3) | `src/recsys/data/clean.py`, ambang di `configs/clean.yaml` | done (2026-12-17) |
 | Metrics and evaluation harness | `src/recsys/evaluation/` | planned, week 2 |
 | Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | planned, weeks 2 to 4 |
 | Feature builder (shared by training and API) | `src/recsys/features/` | planned, week 5 |
@@ -66,7 +66,7 @@ Errors: `422` for invalid parameters. An unknown `user_id` or `item_id` is not a
 
 ## Configuration
 
-- One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, read as simple `key: value` lines without a YAML library.
+- One file per concern in `configs/`. Today `configs/split.yaml` holds `val_days` and `test_days`, and `configs/clean.yaml` holds `max_events` (ambang cleaning D3 = 47), read as simple `key: value` lines without a YAML library (`recsys.config.read_simple_yaml`).
 - Hyperparameters live in config files only, never as literals in code. A run logs its config to MLflow.
 - A config value changes only with a measurement that justifies it, recorded in `experiments.md`.
 

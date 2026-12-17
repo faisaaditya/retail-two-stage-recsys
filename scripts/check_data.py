@@ -21,19 +21,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from recsys.config import read_simple_yaml  # noqa: E402
 from recsys.data.load import load_category_map, load_category_tree, load_events, missing_files  # noqa: E402
 from recsys.data.split import seen_share, temporal_split  # noqa: E402
-
-
-def read_simple_yaml(path: Path) -> dict[str, int]:
-    out: dict[str, int] = {}
-    if path.is_file():
-        for line in path.read_text().splitlines():
-            line = line.split("#", 1)[0].strip()
-            if ":" in line:
-                k, v = line.split(":", 1)
-                out[k.strip()] = int(v.strip())
-    return out
 
 
 def pct(x: float) -> str:

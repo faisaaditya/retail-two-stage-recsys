@@ -36,4 +36,16 @@ Angka di atas menjadi bahan keputusan D3 di `PRD.md`; aturan lengkapnya ada di `
 - Train: hanya visitor di atas 47 event yang tidak pernah `addtocart` atau `transaction` yang dibuang. Jumlah event dan syarat itu dihitung dari jendela train saja. Visitor berat yang pernah memasukkan ke keranjang atau membeli tetap ada.
 - Validation: dibersihkan dengan aturan yang sama. Ambang 47 tetap dari train; jumlah event dan syarat `addtocart`/`transaction` dihitung di jendela validation.
 - Test: tidak dibersihkan.
-- Angka 47 akan dipindah ke `configs/` saat `src/recsys/data/clean.py` dibuat.
+- Angka 47 disimpan di `configs/clean.yaml` (`max_events`) dan dipakai oleh `src/recsys/data/clean.py`. `threshold_from_train` di modul yang sama menghitung ulang p99,9 dari train untuk memeriksa angka di config.
+
+## Dampak cleaning pada data asli (2026-12-17)
+
+Dihitung dengan `clean_split` pada split dari `configs/split.yaml` (14 + 14 hari). p99,9 event per visitor di train = 47, sama dengan config.
+
+| Jendela | Visitor dibuang | Event dibuang | Baris transaksi sebelum → sesudah |
+|---|---|---|---|
+| train | 452 | 45.037 (2,0%) | 18.482 → 18.482 |
+| validation | 28 | 3.103 (1,3%) | 2.078 → 2.078 |
+| test | 0 (tidak dibersihkan) | 0 | 1.897 → 1.897 |
+
+Tidak ada baris transaksi yang hilang, sesuai aturan: visitor yang pernah `transaction` di jendelanya tidak dibuang.
