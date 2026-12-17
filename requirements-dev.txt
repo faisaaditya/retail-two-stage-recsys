@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest==9.2.0
+# TestClient FastAPI (tests/test_api.py). httpx2, bukan httpx: starlette 1.10 menandai httpx deprecated untuk TestClient.
+httpx2==2.18.1

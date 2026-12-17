@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from recsys.data.load import load_category_history, load_category_map
-from recsys.features.category import NO_CATEGORY, category_at
+from recsys.features.category import NO_CATEGORY, CategoryIndex, category_at
 
 HIST = pd.DataFrame({
     "itemid": [1, 1, 2, 3],
@@ -38,3 +38,19 @@ def test_history_from_sample_agrees_with_latest_map(raw_dir):
     items = latest.index.to_numpy()
     at = np.full(len(items), hist["timestamp"].max() + 1)
     assert (category_at(hist, items, at) == latest.to_numpy()).all()
+
+
+def test_category_index_equals_category_at():
+    """Opsi B (urut sekali): hasil harus sama dengan category_at, termasuk seri timestamp dan batas waktu."""
+    rng = np.random.default_rng(0)
+    n = 3_000
+    hist = pd.DataFrame({"itemid": rng.integers(0, 50, n), "timestamp": rng.integers(1_000, 1_200, n),
+                         "categoryid": rng.integers(0, 9, n)})  # banyak seri (item, timestamp) sama
+    items = np.concatenate([rng.integers(0, 60, 2_000), [1, 1, 99]])  # 50..59 dan 99: tanpa catatan
+    at = np.concatenate([rng.integers(900, 1_300, 2_000), [1_000, 1_200, 1_100]])
+    assert (CategoryIndex(hist).at(items, at) == category_at(hist, items, at)).all()
+    idx = CategoryIndex(HIST)
+    assert idx.at([1, 1, 1, 1, 2, 3, 4], [50, 100, 101, 250, 151, 300, 999]).tolist() == \
+        category_at(HIST, [1, 1, 1, 1, 2, 3, 4], [50, 100, 101, 250, 151, 300, 999]).tolist()
+    assert idx.at([], []).tolist() == []
+    assert CategoryIndex(HIST.iloc[:0]).at([1], [500]).tolist() == [NO_CATEGORY]

@@ -15,6 +15,8 @@ Tes: `tests/test_features.py` (menambah event pada atau sesudah pred_ts tidak me
 """
 from __future__ import annotations
 
+import threading
+from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -24,9 +26,10 @@ import pandas as pd
 from recsys.candidates.baselines import Recommender, echo_lists
 from recsys.candidates.covisit import covisit_scores, sessionize
 from recsys.candidates.recent import DAY_MS, _Stream, recent_popularity
-from recsys.features.category import NO_CATEGORY, category_at
+from recsys.features.category import NO_CATEGORY, CategoryIndex
 
 HOUR_MS = 3_600_000
+WINDOW_CACHE = 4  # jumlah pred_ts terakhir yang statistik 7 harinya disimpan (opsi A, docs/latency.md)
 SOURCES = {"echo": 0, "covisit": 1, "recent": 2, "static": 3}
 
 FEATURES = [
@@ -43,6 +46,17 @@ FEATURES = [
     # sumber kandidat
     "src", "src_pos",
 ]
+
+
+@dataclass(frozen=True)
+class _WindowStats:
+    """Hitungan per kode item di [pred_ts - recent_days, pred_ts), plus transaksi per kategori pada pred_ts."""
+
+    buyers: np.ndarray
+    viewers: np.ndarray
+    carts: np.ndarray
+    views: np.ndarray
+    cat_buys: pd.Series  # categoryid -> jumlah event transaksi (tanpa NO_CATEGORY)
 
 
 @dataclass
@@ -69,6 +83,22 @@ class FeatureContext:
         self.static = list(self.static)
         self.static_rank = pd.Series(np.arange(1, len(self.static) + 1), index=self.static)
         self.fill = recent_popularity(ev, self.recent_days, self.static)
+        self.category_index = CategoryIndex(self.categories)
+        self._windows: OrderedDict[int, _WindowStats] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def window_stats(self, pred_ts: int) -> _WindowStats:
+        """Statistik item 7 hari sebelum pred_ts; hanya bergantung pada pred_ts, jadi disimpan (opsi A)."""
+        with self._lock:
+            w = self._windows.get(pred_ts)
+            if w is None:
+                w = _window_stats(self, pred_ts)
+                self._windows[pred_ts] = w
+                if len(self._windows) > WINDOW_CACHE:
+                    self._windows.popitem(last=False)
+            else:
+                self._windows.move_to_end(pred_ts)
+            return w
 
     def codes(self, itemid: np.ndarray) -> np.ndarray:
         return self.code.reindex(itemid).fillna(-1).astype("int64").to_numpy()
@@ -128,25 +158,36 @@ def _covisit_features(cands: pd.DataFrame, history: pd.DataFrame, ctx: FeatureCo
     return out
 
 
-def _item_and_category_features(cands: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContext) -> pd.DataFrame:
-    """Hitungan item 7 hari, umur item, dan fitur kategori; semuanya dari event dengan timestamp < pred_ts."""
-    lo_days = ctx.recent_days * DAY_MS
+def _window_stats(ctx: FeatureContext, t: int) -> _WindowStats:
+    lo = t - ctx.recent_days * DAY_MS
     tx, cart, view = (ctx.streams[e] for e in ("transaction", "addtocart", "view"))
+    s_tx, s_cart, s_view = tx.window(lo, t), cart.window(lo, t), view.window(lo, t)
+    items = ctx.items[tx.item[s_tx]]
+    cats = ctx.category_index.at(items, np.full(len(items), t, dtype="int64"))
+    cat_buys = pd.Series(cats[cats != NO_CATEGORY], dtype="int64").value_counts()
+    return _WindowStats(tx.unique_visitor_counts(s_tx), view.unique_visitor_counts(s_view),
+                        cart.counts(s_cart), view.counts(s_view), cat_buys)
+
+
+def _item_and_category_features(cands: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContext) -> pd.DataFrame:
+    """Hitungan item 7 hari, umur item, dan fitur kategori; semuanya dari event dengan timestamp < pred_ts.
+
+    Statistik yang hanya bergantung pada pred_ts diambil dari `ctx.window_stats` (disimpan per pred_ts).
+    """
     n = len(cands)
     buyers, viewers, carts, views = (np.zeros(n) for _ in range(4))
     cand_code = ctx.codes(cands["itemid"].to_numpy())
-    tx_rows = []  # (baris permintaan, itemid, pred_ts) untuk popularitas kategori
+    cat_rows = []  # (visitorid, pred_ts, cat, c_buys_7d) untuk popularitas kategori
     req_index = cands.groupby(["visitorid", "pred_ts"], sort=False).indices
     for (v, t), idx in req_index.items():
         t = int(t)
+        w = ctx.window_stats(t)
         code = cand_code[idx]
         ok = code >= 0
-        s_tx, s_cart, s_view = tx.window(t - lo_days, t), cart.window(t - lo_days, t), view.window(t - lo_days, t)
-        for arr, counts in ((buyers, tx.unique_visitor_counts(s_tx)), (viewers, view.unique_visitor_counts(s_view)),
-                            (carts, cart.counts(s_cart)), (views, view.counts(s_view))):
+        for arr, counts in ((buyers, w.buyers), (viewers, w.viewers), (carts, w.carts), (views, w.views)):
             arr[idx[ok]] = counts[code[ok]]
-        items = ctx.items[tx.item[s_tx]]
-        tx_rows.append(pd.DataFrame({"visitorid": v, "pred_ts": t, "itemid": items}))
+        cat_rows.append(pd.DataFrame({"visitorid": v, "pred_ts": t, "cat": w.cat_buys.index.to_numpy(dtype="int64"),
+                                      "c_buys_7d": w.cat_buys.to_numpy()}))
     out = cands.copy()
     out["i_buyers_7d"], out["i_viewers_7d"], out["i_carts_7d"], out["i_views_7d"] = buyers, viewers, carts, views
     out["i_conv_7d"] = np.where(viewers > 0, buyers / np.maximum(viewers, 1), np.nan)
@@ -155,17 +196,17 @@ def _item_and_category_features(cands: pd.DataFrame, history: pd.DataFrame, ctx:
     age = (out["pred_ts"].to_numpy() - first) / HOUR_MS
     out["i_age_hours"] = np.where(age > 0, age, np.nan)  # pertama terlihat pada/sesudah pred_ts: belum dikenal
 
-    cats = ctx.categories
-    out["cat"] = category_at(cats, out["itemid"].to_numpy(), out["pred_ts"].to_numpy())
+    cat_at = ctx.category_index.at
+    out["cat"] = cat_at(out["itemid"].to_numpy(), out["pred_ts"].to_numpy())
     out["c_known"] = (out["cat"] != NO_CATEGORY).astype("int8")
     h = history.merge(cands[["visitorid", "pred_ts"]].drop_duplicates(), on="visitorid")
-    h["cat"] = category_at(cats, h["itemid"].to_numpy(), h["pred_ts"].to_numpy())
+    h["cat"] = cat_at(h["itemid"].to_numpy(), h["pred_ts"].to_numpy())
     latest = h.sort_values("timestamp", kind="stable").drop_duplicates(["visitorid", "pred_ts"], keep="last")
     latest_cat = latest.set_index(["visitorid", "pred_ts"])["cat"].rename("latest_cat")
     user_cat = (h[h["cat"] != NO_CATEGORY].groupby(["visitorid", "pred_ts", "cat"]).size().rename("c_user_events"))
-    txs = pd.concat(tx_rows, ignore_index=True) if tx_rows else pd.DataFrame(columns=["visitorid", "pred_ts", "itemid"])
-    txs["cat"] = category_at(cats, txs["itemid"].to_numpy(), txs["pred_ts"].to_numpy())
-    cat_buys = txs[txs["cat"] != NO_CATEGORY].groupby(["visitorid", "pred_ts", "cat"]).size().rename("c_buys_7d")
+    cat_buys = (pd.concat(cat_rows, ignore_index=True) if cat_rows
+                else pd.DataFrame(columns=["visitorid", "pred_ts", "cat", "c_buys_7d"]))
+    cat_buys = cat_buys.set_index(["visitorid", "pred_ts", "cat"])["c_buys_7d"]
     out = out.join(latest_cat, on=["visitorid", "pred_ts"]).join(user_cat, on=["visitorid", "pred_ts", "cat"])
     out = out.join(cat_buys, on=["visitorid", "pred_ts", "cat"])
     known = (out["cat"] != NO_CATEGORY) & out["latest_cat"].notna() & (out["latest_cat"] != NO_CATEGORY)

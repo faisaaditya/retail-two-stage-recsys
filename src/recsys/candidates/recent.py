@@ -14,6 +14,7 @@ kurang dari k item, sisa slot diisi `fallback` (popularitas statis E01).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -21,6 +22,7 @@ import pandas as pd
 from recsys.candidates.baselines import Recommender, _to_frame, _top_k
 
 DAY_MS = 86_400_000
+RANKING_CACHE = 64  # jumlah (pred_ts, k) terakhir yang disimpan per recommender
 
 
 class _Stream:
@@ -55,7 +57,9 @@ def recent_popularity(events: pd.DataFrame, days: int | None, fallback: Sequence
     streams = {e: _Stream(events[etype == e], len(items), code) for e in ("transaction", "addtocart", "view")}
     fallback = list(fallback)
 
-    def ranking_at(pred_ts: int, k: int) -> list[int]:
+    @lru_cache(maxsize=RANKING_CACHE)
+    def ranking_at(pred_ts: int, k: int) -> tuple[int, ...]:
+        """Hanya bergantung pada (pred_ts, k), jadi disimpan antar panggilan (opsi A, `docs/latency.md`)."""
         lo = None if days is None else pred_ts - days * DAY_MS
         tx, cart, view = (streams[e] for e in ("transaction", "addtocart", "view"))
         buyers = tx.unique_visitor_counts(tx.window(lo, pred_ts))
@@ -64,16 +68,10 @@ def recent_popularity(events: pd.DataFrame, days: int | None, fallback: Sequence
         active = np.flatnonzero(buyers + carts + views)
         # lexsort: kunci terakhir paling utama -> pembeli, addtocart, view (menurun), lalu itemid (menaik)
         order = active[np.lexsort((items[active], -views[active], -carts[active], -buyers[active]))]
-        return _top_k(items[order[:k]].tolist(), fallback, k)
+        return tuple(_top_k(items[order[:k]].tolist(), fallback, k))
 
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
-        cache: dict[int, list[int]] = {}
-        lists = {}
-        for v, t in zip(requests["visitorid"], requests["pred_ts"]):
-            t = int(t)
-            if t not in cache:
-                cache[t] = ranking_at(t, k)
-            lists[v] = cache[t]
+        lists = {v: list(ranking_at(int(t), k)) for v, t in zip(requests["visitorid"], requests["pred_ts"])}
         return _to_frame(lists)
 
     return recommend

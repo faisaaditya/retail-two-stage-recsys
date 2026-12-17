@@ -1,0 +1,156 @@
+"""Load test sederhana untuk `GET /recommend` (AC8 di docs/PRD.md); hanya library standar dan pandas.
+
+  uvicorn recsys.api.app:app --port 8000          # terminal lain, tunggu sampai /health menjawab
+  python scripts/load_test.py --requests 300 --concurrency 1 4 8
+
+Visitor diambil dengan seed tetap: sebagian dari events.csv (punya history di API), sisanya id yang
+tidak ada di data (tanpa history). Tiap kombinasi (rerank, concurrency) didahului request pemanasan
+yang tidak dihitung. Latensi diukur di sisi klien (kirim sampai body selesai dibaca), satu koneksi
+keep-alive per thread. Hasil dicetak sebagai tabel Markdown.
+"""
+from __future__ import annotations
+
+import argparse
+import http.client
+import json
+import math
+import platform
+import random
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def percentile(values: list[float], q: float) -> float:
+    """Persentil nearest-rank (q dalam persen, 0 < q <= 100): nilai terkecil dengan >= q% data di bawah atau sama."""
+    if not values:
+        raise ValueError("values kosong")
+    if not 0 < q <= 100:
+        raise ValueError(f"q harus di (0, 100], dapat {q}")
+    s = sorted(values)
+    return s[max(1, math.ceil(q / 100 * len(s))) - 1]
+
+
+def visitor_mix(known: list[int], n: int, share_unknown: float, seed: int, unknown_start: int) -> list[int]:
+    """n visitorid: round(n * share_unknown) id tak dikenal (unknown_start, unknown_start + 1, ...), sisanya
+    diambil acak (dengan pengembalian) dari `known`; urutan diacak dengan seed yang sama."""
+    if not 0 <= share_unknown <= 1:
+        raise ValueError(f"share_unknown harus di [0, 1], dapat {share_unknown}")
+    rng = random.Random(seed)
+    n_unknown = round(n * share_unknown)
+    if n_unknown < n and not known:
+        raise ValueError("known kosong")
+    ids = [unknown_start + i for i in range(n_unknown)] + [rng.choice(known) for _ in range(n - n_unknown)]
+    rng.shuffle(ids)
+    return ids
+
+
+def summarize(latencies_ms: list[float], errors: int, wall_s: float) -> dict:
+    return {"n": len(latencies_ms), "errors": errors, "rps": len(latencies_ms) / wall_s if wall_s > 0 else float("nan"),
+            "p50": percentile(latencies_ms, 50), "p95": percentile(latencies_ms, 95),
+            "p99": percentile(latencies_ms, 99), "max": max(latencies_ms)}
+
+
+class _Worker:
+    """Satu koneksi keep-alive per thread."""
+
+    def __init__(self, host: str, port: int):
+        self.host, self.port = host, port
+        self.conn: http.client.HTTPConnection | None = None
+
+    def get(self, path: str) -> tuple[float, int, bytes]:
+        if self.conn is None:
+            self.conn = http.client.HTTPConnection(self.host, self.port, timeout=60)
+        t0 = time.perf_counter()
+        try:
+            self.conn.request("GET", path)
+            resp = self.conn.getresponse()
+            body = resp.read()
+            status = resp.status
+        except (OSError, http.client.HTTPException):
+            self.conn.close()
+            self.conn = None
+            status, body = 0, b""
+        return (time.perf_counter() - t0) * 1000, status, body
+
+
+def run(url: str, visitors: list[int], k: int, rerank: bool, concurrency: int) -> tuple[list[float], int, float, int]:
+    """Latensi request sukses (ms), jumlah error, durasi total (s), jumlah jawaban dengan has_history."""
+    u = urlsplit(url)
+    paths = [f"/recommend?{urlencode({'visitorid': v, 'k': k, 'rerank': str(rerank).lower()})}" for v in visitors]
+    chunks = [paths[i::concurrency] for i in range(concurrency)]
+
+    def worker(chunk: list[str]) -> list[tuple[float, int, bytes]]:
+        w = _Worker(u.hostname, u.port or 80)
+        return [w.get(p) for p in chunk]
+
+    t0 = time.perf_counter()
+    with ThreadPoolExecutor(concurrency) as ex:
+        results = [r for part in ex.map(worker, chunks) for r in part]
+    wall = time.perf_counter() - t0
+    ok = [ms for ms, status, _ in results if status == 200]
+    with_history = sum(json.loads(body)["has_history"] for _, status, body in results if status == 200)
+    return ok, len(results) - len(ok), wall, with_history
+
+
+def known_visitors(raw_dir: Path, limit: int, seed: int) -> tuple[list[int], int]:
+    import pandas as pd
+
+    ids = pd.read_csv(raw_dir / "events.csv", usecols=["visitorid"])["visitorid"].drop_duplicates()
+    sample = ids.sample(n=min(limit, len(ids)), random_state=seed).tolist()
+    return sample, int(ids.max()) + 1
+
+
+def machine() -> str:
+    cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                if line.startswith("model name")), platform.processor())
+    mem = next((line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
+                if line.startswith("MemTotal")), "0")
+    return f"{cpu}, {len(__import__('os').sched_getaffinity(0))} CPU terlihat, {int(mem) / 1024**2:.1f} GB RAM, {platform.platform()}"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--url", default="http://127.0.0.1:8000")
+    ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
+    ap.add_argument("--requests", type=int, default=300, help="request terukur per kombinasi")
+    ap.add_argument("--warmup", type=int, default=20, help="request pemanasan per kombinasi (tidak dihitung)")
+    ap.add_argument("--concurrency", type=int, nargs="+", default=[1, 4, 8])
+    ap.add_argument("--rerank", choices=["false", "true", "both"], default="both")
+    ap.add_argument("--share-unknown", type=float, default=0.5, help="porsi visitor tidak dikenal (tanpa history)")
+    ap.add_argument("--k", type=int, default=10)
+    ap.add_argument("--seed", type=int, default=42)
+    args = ap.parse_args()
+
+    u = urlsplit(args.url)
+    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=10)
+    conn.request("GET", "/health")
+    health = json.loads(conn.getresponse().read())
+    known, unknown_start = known_visitors(args.raw_dir, 10_000, args.seed)
+    reranks = {"false": [False], "true": [True], "both": [False, True]}[args.rerank]
+    if True in reranks and not health["reranker_loaded"]:
+        raise SystemExit("model E08 tidak dimuat di server; jalankan dengan --rerank false")
+
+    print(f"Mesin: {machine()}")
+    print(f"Server: {args.url}, data sampai {health['data_until']}; {args.requests} request terukur + {args.warmup} "
+          f"pemanasan per baris; k = {args.k}; {args.share_unknown:.0%} visitor tidak dikenal; seed {args.seed}\n")
+    print("| Model | Concurrency | Request | Dengan history | Error | Request/s | p50 ms | p95 ms | p99 ms | Maks ms |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
+    for i, rerank in enumerate(reranks):
+        for j, c in enumerate(args.concurrency):
+            seed = args.seed + 100 * i + j
+            run(args.url, visitor_mix(known, args.warmup, args.share_unknown, seed + 10_000, unknown_start),
+                args.k, rerank, c)
+            vis = visitor_mix(known, args.requests, args.share_unknown, seed, unknown_start)
+            lat, err, wall, hist = run(args.url, vis, args.k, rerank, c)
+            s = summarize(lat, err, wall)
+            name = "rerank=true (E08 bila ada history)" if rerank else "E07-first"
+            print(f"| {name} | {c} | {s['n']} | {hist} | {s['errors']} | {s['rps']:.1f} | {s['p50']:.1f} | {s['p95']:.1f} | "
+                  f"{s['p99']:.1f} | {s['max']:.1f} |", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -13,7 +13,7 @@ Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned*
 | Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | popularity, category, cart-echo: done (2026-12-17, `baselines.py`, dijalankan oleh `scripts/run_baselines.py`); popularitas bergulir: done (2026-12-17, `recent.py`, `scripts/run_recent_popularity.py`); co-visitation: done (2026-12-17, `covisit.py`, `scripts/run_covisit.py`; diputuskan 2026-12-17: digabung dengan cara "first", yaitu echo dulu lalu co-visitation lalu popularitas bergulir (E07-first, acuan baru); tabel statis dari event sebelum jendela evaluasi; versi bergulir dan tuning parameter tetap ditunda); itemknn, mf: planned, weeks 3 to 4 |
 | Feature builder (shared by training and API) | `src/recsys/features/` | done untuk E08 (2026-12-17): `category.py` (kategori per waktu, R2-a), `build.py` (kandidat E07-first dan 28 fitur); tes kebocoran di `tests/test_features.py` dan `tests/test_category.py` |
 | Ranker (LightGBM LambdaRank) | `src/recsys/ranker/` | in progress (2026-12-17): `lgbm.py`, `scripts/run_ranker.py`, `configs/ranker.yaml`; done sebagai reranker opsional (2026-12-17): validation dan test sudah dijalankan (`experiments.md`, E08: NDCG@10 naik nyata, Recall@10 semua pembeli tidak, jadi R4 tidak terpenuhi). Keputusan 2026-12-17: tidak dipakai sebagai model utama; E07-first tetap model utama, dan ranker disimpan sebagai reranker opsional untuk pembeli dengan history; rancangan dan keputusan R1 sampai R5 di bagian "Rancangan ranker" |
-| API service (FastAPI) | `src/recsys/api/` | planned, week 7 |
+| API service (FastAPI) | `src/recsys/api/` | done langkah 1 (2026-12-17): `service.py` (artefak dimuat sekali saat startup, E07-first, E08 opsional), `app.py` (`/recommend`, `/health`), `tests/test_api.py`; format di bagian "API format". Docker Compose, load test (AC8), dan MLflow: langkah berikutnya |
 | Demo UI (Streamlit) | `demo/` | demo HTML statis done (2026-12-17; keputusan pemilik proyek: HTML dulu, tanpa dependensi baru): `scripts/make_demo.py` -> `demo/index.html`, `src/recsys/report.py`, `tests/test_report.py`. Streamlit belum dibuat |
 
 Architecture diagram: see `flow.md`.
@@ -46,6 +46,34 @@ Architecture diagram: see `flow.md`.
 **Feature table:** one row per (visitorid, itemid) candidate, plus `label` (1 if bought in the label window) and `group` (visitorid, for LambdaRank). Every feature is computed only from events before the label cutoff. Feature list lives in the spec; it is fixed in code in week 5.
 
 ## API format
+
+### Yang sudah dibuat (langkah 1, 2026-12-17)
+
+```
+uvicorn recsys.api.app:app --port 8000      # RECSYS_RAW_DIR (default data/raw), RECSYS_MODEL (default data/models/e08_lgbm.txt)
+
+GET /recommend?visitorid=<int >= 0>&k=<1..candidate_n, default 10>&rerank=<bool, default false>
+200 {
+  "visitorid": 2656,
+  "model": "E07-first" | "E08",
+  "reranked": false,
+  "has_history": true,
+  "pred_ts": 1442545187789,
+  "items": [{"itemid": 82576, "rank": 1, "source": "echo" | "covisit" | "recent" | "static"}]
+}
+GET /health -> {"status": "ok", "reranker_loaded": true, "data_until": "<ISO UTC>", "items": <int>, "candidate_n": 200}
+```
+
+- **Model:** default E07-first (model utama). `rerank=true` memakai E08 hanya untuk visitor dengan history (`configs/ranker.yaml` history_only); visitor lain tetap mendapat E07-first dengan `reranked: false`. Tanpa file model E08, `rerank=true` dijawab `503`.
+- **Startup:** event dibagi dan dibersihkan seperti evaluasi (D3 untuk train dan validation, test utuh), lalu digabung. Tabel co-visitation dibangun dari train + val bersih dan popularitas statis dari train bersih, sama dengan evaluasi test (diputuskan 2026-12-17), supaya daftar API sama dengan daftar offline; dicek di `tests/test_api.py` terhadap `scripts/run_ranker.py`. Di laptop dengan data penuh: sekitar 26 s dan sekitar 1,1 GB RSS (sekali coba, 2026-12-17, bukan ukuran resmi).
+- **Latensi** (opsi A dan B, 2026-12-17, `latency.md`): statistik item 7 hari dan daftar popularitas 7 hari disimpan per `pred_ts` (`FeatureContext.window_stats`, `recent_popularity`), riwayat kategori diurutkan sekali (`CategoryIndex`). Hasil identik dengan kode sebelumnya.
+- **Waktu prediksi:** semua permintaan memakai `pred_ts` = 1 ms sesudah event terakhir di data. History = event visitor itu sendiri sebelum `pred_ts`.
+- **Visitor tidak dikenal** (AC9): bukan error; daftar E07-first tanpa history (popularitas 7 hari, lalu popularitas statis), `has_history: false`.
+- **Error:** `422` untuk parameter salah (`visitorid` hilang atau negatif, `k` di luar 1..candidate_n), `503` untuk `rerank=true` tanpa model E08.
+- **Format ini yang dipakai** (diputuskan 2026-12-17): nama field mengikuti data (`visitorid`/`itemid`, bukan `user_id`/`item_id`), dan `source` per item.
+- **Later** (dari rencana awal di bawah, belum dibuat): `item_id` (konteks halaman produk), `score` dan `reason`, `model_version`, `fallback`/`degraded`, `/similar`, `/metrics`.
+
+### Rencana awal (sebelum langkah 1; bagian yang belum dibuat: later)
 
 ```
 GET /recommend?user_id=<int>&k=<int, default 10>[&item_id=<int>]

@@ -92,3 +92,18 @@ def test_future_events_and_categories_do_not_change_features():
     visible = pd.concat([VISIBLE, FUTURE], ignore_index=True)
     after = build_features(REQ, hist(visible), ctx(visible, pd.concat([CATS, FUTURE_CATS])), 6)
     pd.testing.assert_frame_equal(before, after)
+
+
+def test_window_cache_gives_same_features_as_fresh_context():
+    """Opsi A: statistik 7 hari disimpan per pred_ts; hasil sama dengan konteks baru, juga sesudah cache penuh."""
+    from recsys.features.build import WINDOW_CACHE
+
+    c = ctx(VISIBLE)
+    reqs = [REQ.assign(pred_ts=(10 + 2 * d) * DAY + j) for d in range(WINDOW_CACHE + 2) for j in (0, 1)]
+    for r in reqs + reqs[:2]:  # pred_ts lama dihitung ulang sesudah keluar dari cache
+        got = build_features(r, hist(VISIBLE), c, 6)
+        pd.testing.assert_frame_equal(got, build_features(r, hist(VISIBLE), ctx(VISIBLE), 6))
+    assert len(c._windows) == WINDOW_CACHE
+    batch = pd.concat(reqs[:3], ignore_index=True).drop_duplicates("visitorid", keep="last")
+    pd.testing.assert_frame_equal(build_features(batch, hist(VISIBLE), c, 6),
+                                  build_features(batch, hist(VISIBLE), ctx(VISIBLE), 6))

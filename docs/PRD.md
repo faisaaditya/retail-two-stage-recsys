@@ -33,7 +33,7 @@ An online store wants to show each visitor the products they are most likely to 
 | Constraint | Value |
 |---|---|
 | Hardware | Laptop, CPU only, about 16 GB RAM, WSL Ubuntu |
-| Latency | p95 < 100 ms for `/recommend` (README) |
+| Latency | p95 < 100 ms for `/recommend` (README; kondisi ukur di AC8) |
 | Memory of the serving process | **to decide** after the first ranker is trained |
 | Cold start | sekitar 81% pembeli test tanpa event di train + val; 58,9% (623 dari 1.057) pembeli test tanpa event apa pun sebelum sesi pembeliannya, termasuk kunjungan awal di jendela test (`session-gap.md`); must get useful results |
 | Data | RetailRocket only; item properties hashed except category |
@@ -50,7 +50,7 @@ An online store wants to show each visitor the products they are most likely to 
 | AC5 | Results reported separately for new and returning buyers | yes/no |
 | AC6 | Candidate recall@N reported (upper bound for any reranker) | N = 200 (diputuskan 2026-12-17, `configs/eval.yaml`). Minimum (diputuskan 2026-12-17): candidate recall@200 di test ≥ 0,35 untuk semua pembeli dan ≥ 0,70 untuk pembeli dengan history. Ini batas regresi yang ditetapkan **sesudah** pengukuran, dari hasil E07-first di test (0,3540 dan 0,7117, `experiments.md`), bukan target yang ditulis sebelum eksperimen. Perubahan sumber kandidat berikutnya tidak boleh turun di bawahnya |
 | AC7 | No leakage: all features use only events before the label cutoff, with a pytest that checks it. Event visitor lain boleh dipakai bila terjadi sebelum waktu prediksi, termasuk di jendela val/test (keputusan 2026-12-17, `DESIGN.md`) | test passes |
-| AC8 | `/recommend` p95 latency | < 100 ms |
+| AC8 | `/recommend` p95 latency, model utama E07-first (API `src/recsys/api/`). Kondisi ukur (diputuskan 2026-12-17): `scripts/load_test.py`, 8 request bersamaan, 300 request terukur sesudah 20 request pemanasan, separuh visitor tanpa history (id tidak dikenal), satu proses uvicorn, laptop ini (AMD Ryzen 7 260, 7,8 GB RAM terlihat di WSL Ubuntu 24.04; detail di `latency.md`); startup dan pemanasan tidak dihitung. Kondisi ini ditetapkan **sesudah** pengukuran eksploratif (`latency.md`), sama seperti minimum AC6, bukan sebelum eksperimen. Hasil 2026-12-17 sesudah opsi A dan B: p95 59–75 ms (dua run, seed 42 dan 7), jadi **terpenuhi**. E08 (`rerank=true`) opsional dan tidak termasuk AC8; dilaporkan terpisah: p95 44–47 ms dengan 1 request bersamaan, 290–292 ms dengan 4, 548–577 ms dengan 8 (opsi C dan D ditunda) | < 100 ms |
 | AC9 | `/recommend` never returns an error or an empty list for an unknown visitor (fallback in `flow.md`) | test passes |
 | AC10 | Results reproducible from config and seed | rerun gives same numbers for deterministic models |
 
