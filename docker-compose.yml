@@ -4,7 +4,8 @@
 # Data dan model di-mount read-only, tidak ada di image:
 #   ./data/raw    -> /app/data/raw     (4 CSV RetailRocket, scripts/download_data.py)
 #   ./data/models -> /app/data/models  (e08_lgbm.txt dari scripts/make_demo.py; tanpa file ini rerank=true -> 503)
-# Memori: sekitar 1,3 GB sesudah startup dengan data penuh (diukur 2026-12-17, docs/latency.md). Tanpa batas memori.
+# Memori: sekitar 1,3-1,4 GB RSS proses dengan data penuh (diukur 2026-12-17, docs/latency.md). Tanpa batas memori.
+# docker stats ikut menghitung page cache CSV, jadi bisa tampak sekitar 1 GB lebih besar; ukur dengan VmRSS (latency.md).
 services:
   api:
     build: .

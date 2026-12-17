@@ -141,7 +141,7 @@ python scripts/make_demo.py          # about 10 minutes the first time (trains E
 xdg-open demo/index.html             # or open the file in any browser (from WSL: explorer.exe demo\index.html)
 ```
 
-API (loads the data once at startup, about 30 s and 1.1 GB on the full data; E08 is used only if `data/models/e08_lgbm.txt` exists, made by `make_demo.py`):
+API (loads the data once at startup, about 20 s and about 1.4 GB process memory (RSS; `docker stats` also counts data-file page cache, see `docs/latency.md`) on the full data; E08 is used only if `data/models/e08_lgbm.txt` exists, made by `make_demo.py`):
 
 ```bash
 uvicorn recsys.api.app:app --port 8000

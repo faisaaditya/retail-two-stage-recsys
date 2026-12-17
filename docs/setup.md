@@ -140,7 +140,8 @@ File: `Dockerfile`, `.dockerignore`, `docker-compose.yml`. Tidak ada dependensi 
 - **Healthcheck:** `GET /health` lewat `python -c urllib` (image slim tidak punya curl); interval 10 s, `start_period` 60 s.
 - **Diukur 2026-12-17:**
   - startup sampai `/health` menjawab: 21 s;
-  - memori container 1,22 GiB sesudah startup, 2,17 GiB sesudah load test. Di luar container sekitar 1,35 GB; belum diselidiki. Tanpa batas memori.
+  - memori container 1,22 GiB sesudah startup, 2,17 GiB sesudah load test menurut `docker stats`. Angka itu termasuk page cache CSV yang aktif. RSS proses tetap sekitar 1,4 GB dan datar, jadi tidak ada kebocoran (`latency.md`, Diagnosis). Tanpa batas memori.
+  - Keputusan 2026-12-17 (M1): memori diukur sebagai RSS proses (`VmRSS`, atau `anon` cgroup), bukan `docker stats`. Perintahnya ada di `latency.md`, "Cara mengukur memori".
 - **Diperiksa:**
   - jawaban container identik dengan API di luar container untuk 206 pasangan request: 103 visitor, dengan dan tanpa `rerank=true`, termasuk visitor tidak dikenal;
   - `/app/data/raw` memang read-only di dalam container.

@@ -202,4 +202,68 @@ Bukan bagian dari AC8, karena AC8 diukur dengan satu proses uvicorn langsung di 
 Hasilnya:
 
 - **E07-first:** di container p95 71–106 ms dalam lima run; satu dari lima di atas 100 ms, yaitu run pertama, segera sesudah startup. Di luar container p95 59–75 ms. Container sedikit lebih lambat dan lebih bervariasi; penyebabnya belum diselidiki.
-- **Memori container:** 1,22 GiB sesudah startup, 2,17 GiB sesudah run ini.
+- **Memori container:** 1,22 GiB sesudah startup, 2,17 GiB sesudah run ini. Angka 2,17 ternyata page cache file CSV yang menjadi aktif, bukan memori proses; lihat bagian Diagnosis.
+- **Satu run p95 106 ms:** tidak terulang di 10 run berikutnya (59–76 ms); lihat bagian Diagnosis.
+
+## Diagnosis: latensi container dan memori (2026-12-17, hanya pengukuran, belum ada perbaikan)
+
+### Memori
+
+Container baru (`docker compose up`), lalu 4 run E07-first dan 3 run `rerank=true`, masing-masing dengan 8 request bersamaan dan 300 request. Sesudah tiap run diukur `docker stats`, RSS proses uvicorn (`/proc/1/status`), dan memory.stat cgroup:
+
+| Saat | docker stats | RSS proses | cgroup anon | cgroup file (page cache) |
+|---|---|---|---|---|
+| sesudah startup | 1,29 GiB | 1.320 MB | 1.285 MB | 1.070 MB |
+| sesudah E07-first run 1 | 1,45 GiB | 1.394 MB | 1.355 MB | 1.070 MB |
+| sesudah E07-first run 2 sampai 4 | 1,45 GiB | 1.394 MB | 1.358 MB | 1.070 MB |
+| sesudah rerank run 1 | 1,47 GiB | 1.409 MB | 1.370 MB | 1.070 MB |
+| sesudah rerank run 2 dan 3 | 1,47 GiB | 1.409 MB | 1.370–1.373 MB | 1.070 MB |
+| sesudah host membaca file CSV (`cat data/raw/*.csv > /dev/null`) | **2,30 GiB** | 1.409 MB | 1.370 MB | 1.070 MB (active_file 113 -> 965 MB) |
+
+Temuan:
+
+- **Proses tidak bocor memori.** RSS naik sekitar 75 MB pada run pertama, sekitar 15 MB pada run rerank pertama, lalu datar (VmHWM 1.458 MB tetap). Penyebab yang paling mungkin: arena malloc per thread dan cache A + B yang terisi; cache window paling banyak 4 pred_ts.
+- **Angka 2,17 GiB sebelumnya adalah page cache file data, bukan proses.** Container membaca CSV (sekitar 940 MB) saat startup, dan page cache itu dibebankan ke cgroup container. Selama halaman itu "inactive", `docker stats` tidak menghitungnya. Begitu file yang sama dibaca lagi dari host (sebelumnya oleh skrip pembanding yang membaca `events.csv`; di sini dengan `cat`), halaman itu menjadi "active" dan ikut terhitung. Memori ini bisa diambil kembali oleh kernel bila perlu. Tanpa batas memori di compose, tidak ada efeknya selain angka yang tampak besar.
+- **Kenaikan lokal 1,29 -> 1,88 GB sebelum A + B** (RSS proses, bukan page cache) tidak muncul lagi sesudah A + B (stabil sekitar 1,35 GB). Itu cocok dengan array sementara besar per request di kode lama (pengurutan 788 ribu baris kategori dan `np.unique` atas jendela 7 hari) yang tertahan di arena malloc. Ini kesimpulan dari perbandingan sebelum dan sesudah, tanpa profil allocator.
+
+### Latensi E07-first di container
+
+| | Container: restart 1 | Container: restart 2 | Lokal: start 1 | Lokal: start 2 |
+|---|---|---|---|---|
+| p95 run 1 (langsung sesudah startup + 20 pemanasan) | 75,5 ms | 59,0 ms | 60,7 ms | 66,5 ms |
+| p95 run 2 | 65,6 ms | 67,3 ms | 63,7 ms | 60,4 ms |
+| p95 run 3 | 64,7 ms | 67,3 ms | 65,5 ms | 72,2 ms |
+| request/s | 161–167 | 161–173 | 166–174 | 167–172 |
+
+Kondisi: AC8 (8 request bersamaan, 300 request, seed 42, 50% tanpa history), dijalankan berurutan pada malam yang sama. Ditambah 4 run container pada uji memori di atas (seed 41–44): p95 61,9–73,4 ms.
+
+Temuan:
+
+- **Container tidak lebih lambat.** Dalam 10 run container, p95 59–76 ms; lokal 60–72 ms. Selisihnya di dalam variasi antar-run.
+- **Konfigurasinya sama.** Container melihat 16 CPU tanpa batas (`cpu.max` = max). Perintah uvicorn sama (1 proses, loop dan worker default). Tidak ada variabel thread (OMP, OpenBLAS) di kedua tempat. numpy, pandas dan lightgbm versinya sama; Python 3.12.16 di container, 3.12.3 lokal.
+- **Efek run pertama tidak terulang.** Run pertama sesudah startup tidak konsisten lebih lambat (75,5 dan 59,0 ms).
+- **Klien load test memakai sekitar 2 s CPU per run**, kira-kira satu core dari 16. Klien tidak kehabisan CPU, tapi thread kliennya ikut berebut GIL di prosesnya sendiri; ini berlaku sama untuk container dan lokal.
+- **Penyebab run 106 ms sebelumnya tidak bisa dibuktikan.** Run itu dijalankan tepat sesudah skrip pembanding (pandas membaca `events.csv`) dan sesudah server lokal kedua dimatikan, jadi kemungkinan besar mesin sedang sibuk. p99 di atas 100 ms juga sesekali muncul di lokal (114,7 ms). Artinya satu run 300 request cukup bising di dekat batas.
+
+### Opsi (keputusan 2026-12-17: M1 dikerjakan; M2, L1, L2 ditunda)
+
+| # | Opsi | Untuk |
+|---|---|---|
+| M1 (dikerjakan) | Biarkan; catat di `setup.md` bahwa `docker stats` ikut menghitung page cache aktif, dan pakai RSS proses atau `cgroup anon` untuk memori proses | memori |
+| M2 (ditunda) | Batas memori di compose (mis. `mem_limit` sekitar 2 GB) supaya page cache ditekan lebih dulu; perlu diuji agar container tidak OOM saat startup (puncak 1.458 MB) | memori |
+| L1 (ditunda) | Protokol AC8 lebih kuat: beberapa run (mis. 5) dan laporkan median dan maksimum p95, dan jalankan saat mesin diam; ini mengubah kondisi ukur AC8, jadi perlu keputusan | variasi latensi |
+| L2 (ditunda) | Klien load test dengan beberapa proses alih-alih thread, supaya GIL klien tidak ikut terukur | variasi latensi |
+
+### Cara mengukur memori (keputusan M1, 2026-12-17)
+
+Memori serving dilaporkan sebagai **memori proses**: RSS proses uvicorn (VmRSS di `/proc/<pid>/status`), atau `anon` di `memory.stat` cgroup untuk container. **Bukan** angka `docker stats`, karena angka itu ikut menghitung page cache file data yang aktif, dan bisa naik sekitar 1 GB hanya karena file CSV dibaca lagi dari host.
+
+```bash
+# di luar container (pid uvicorn)
+ps -o rss= -p <pid> | awk '{print $1/1024 " MB"}'
+# di dalam container (uvicorn = PID 1)
+docker compose exec api sh -c 'grep -E "VmRSS|VmHWM" /proc/1/status; grep "^anon " /sys/fs/cgroup/memory.stat'
+```
+
+Angka acuan sesudah A + B: sekitar 1,32 sampai 1,41 GB RSS (puncak 1.458 MB), datar sesudah load test berulang.
+
