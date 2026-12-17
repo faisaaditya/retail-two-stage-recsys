@@ -512,3 +512,15 @@ Read these before starting a work session; they keep each step tied to a goal.
 - [docs/experiments.md](docs/experiments.md): one change per experiment, with hypothesis, result and decision
 
 Working loop: baseline first, one evaluation harness for all models, one change per experiment, ablations once the full model works, then a clickable demo.
+
+## Project docs
+
+Read these before starting a work session; they keep each step tied to a goal.
+
+- [docs/research.md](docs/research.md): measured facts about the data, assumptions to test, baselines to beat
+- [docs/PRD.md](docs/PRD.md): problem, metrics, constraints, acceptance criteria, open decisions
+- [docs/flow.md](docs/flow.md): training and request flow, fallbacks, error handling
+- [docs/DESIGN.md](docs/DESIGN.md): components, data contracts, API format, evaluation standard, model card
+- [docs/experiments.md](docs/experiments.md): one change per experiment, with hypothesis, result and decision
+
+Working loop: baseline first, one evaluation harness for all models, one change per experiment, ablations once the full model works, then a clickable demo.
