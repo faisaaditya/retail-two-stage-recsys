@@ -17,6 +17,7 @@ One change per experiment. Every run uses the same harness and split (`DESIGN.md
 | E00 | planned, week 2 | The harness is correct: random scores near zero | Random recommender | none | | | | |
 | E01 | planned, week 2 | Global popularity from the train window is a fair first bar | Global popularity | E00 | | | | |
 | E02 | planned, week 2 | Category popularity beats global popularity (A3) | Category popularity instead of global | E01 | | | | |
+| E03 | planned, week 2 | Cart-echo lower bound: much of the purchase signal is the buyer's own cart and last views (D1). Any complex model must beat this, or it only repeats the cart | Most recent add-to-cart items, then most recent viewed items, before the purchase timestamp; fill the rest with E01 | E01 | | | | |
 
 ## Notes per run
 
@@ -27,6 +28,10 @@ Write a few lines per run only when something needs explaining (a surprise, a bu
 ### E01
 
 ### E02
+
+### E03
+
+Also report the share of test purchases whose item was in the buyer's cart or views before the purchase: that is the ceiling of cart-echoing.
 
 ## Planned ablations (week 6)
 
