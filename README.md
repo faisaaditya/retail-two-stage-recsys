@@ -18,7 +18,7 @@ Candidates from several sources (popularity, item-kNN, ALS/BPR, category-based) 
 
 RetailRocket e-commerce dataset (Kaggle dataset `retailrocket/ecommerce-dataset`): `events.csv` (view / addtocart / transaction), `item_properties_part1.csv`, `item_properties_part2.csv` (mostly hashed values) and `category_tree.csv`.
 
-License: _to fill in from the Kaggle dataset page_. The data is not committed to this repository.
+License: CC BY-NC-SA 4.0 (dataset terms), see the License section below. The data is not committed to this repository.
 
 ## Quickstart (WSL Ubuntu 24.04, Python 3.12)
 
