@@ -1,6 +1,6 @@
 # Design: system, data contracts and evaluation standard
 
-Last updated: 2026-12-15. Status column: **done** exists in the repo, **planned** follows the roadmap in the README.
+Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned** follows the roadmap in the README.
 
 ## Components
 
@@ -8,7 +8,7 @@ Last updated: 2026-12-15. Status column: **done** exists in the repo, **planned*
 |---|---|---|
 | Data loader and schema checks | `src/recsys/data/load.py` | done |
 | Temporal split | `src/recsys/data/split.py` | done |
-| Cleaning (heavy visitors) | `src/recsys/data/clean.py` | planned, week 2 |
+| Cleaning (heavy visitors, aturan D3) | `src/recsys/data/clean.py` | planned, week 2 |
 | Metrics and evaluation harness | `src/recsys/evaluation/` | planned, week 2 |
 | Candidate sources | `src/recsys/candidates/` (popularity, category, itemknn, mf) | planned, weeks 2 to 4 |
 | Feature builder (shared by training and API) | `src/recsys/features/` | planned, week 5 |
@@ -75,12 +75,18 @@ Errors: `422` for invalid parameters. An unknown `user_id` or `item_id` is not a
 These rules apply to every number in the README and in `experiments.md`.
 
 - **Split:** temporal, from `configs/split.yaml` (train, then 14 days validation, then 14 days test). Candidate sources fit on train; the ranker learns from validation labels; final numbers come from test. Final models may refit on train + validation before the test run; write down which.
-- **Evaluated users:** visitors with at least one transaction in the window. Relevant items: the items they bought in that window.
+- **Evaluated users:** visitors with at least one transaction in the window. Relevant items: the unique items they bought in that window.
+- **Bot dan evaluasi (keputusan D3 di `PRD.md`, diputuskan 2026-12-17):** semua pembeli ikut dievaluasi, termasuk visitor berat. Laporan tambahan menghitung metrik yang sama tanpa visitor di atas 47 event (p99,9 event per visitor, `bot-threshold.md`).
+- **Cleaning train dan validation (D3, rinciannya diputuskan 2026-12-17):**
+  - Ambang 47 adalah p99,9 event per visitor di jendela train. Nilainya diambil dari train saja dan dipakai juga untuk validation.
+  - Train: dibuang visitor yang punya lebih dari 47 event di jendela train dan tidak pernah addtocart atau transaction di jendela train. Visitor berat yang pernah addtocart atau transaction tetap ada.
+  - Validation: dibersihkan dengan aturan yang sama dan ambang 47 dari train; jumlah event dan syarat addtocart/transaction dihitung di jendela validation. Karena pembeli selalu punya transaction, label pembeli validation tidak ikut terbuang.
+  - Test: tidak dibersihkan; semua pembeli test dievaluasi (D3).
 - **History available at prediction time:** every event of the user strictly before the purchase timestamp, test-window session events included (decision D1 in `PRD.md`, decided 2026-12-17). Must be the same for all models.
-- **Recall@K:** hits in top-K divided by the number of relevant items (or min(K, relevant), decision D2), averaged over users.
+- **Recall@K (keputusan D2 di `PRD.md`, diputuskan 2026-12-17):** per pembeli, jumlah item unik yang dibeli di jendela uji yang muncul di top-K, dibagi jumlah item unik yang dibeli (bukan min(K, ...)); lalu dirata-rata per pembeli. Metrik utama K = 10.
 - **NDCG@K:** binary relevance, log2 discount, divided by the ideal DCG for that user, averaged over users.
 - **Also reported:** MAP@10, coverage (unique items recommended / items in catalogue), long-tail share, candidate recall@N.
-- **Segments:** all buyers, returning buyers, new buyers. Popular vs long-tail items for the final model.
+- **Segments:** all buyers, returning buyers, new buyers; plus all buyers tanpa visitor di atas 47 event (D3). Popular vs long-tail items for the final model.
 - **Seeds:** stochastic models run with seeds 42, 43, 44 (proposed); report mean and standard deviation.
 - **Significance:** paired Wilcoxon signed-rank test on per-user NDCG@10 for the main comparisons.
 - **Results table format:**

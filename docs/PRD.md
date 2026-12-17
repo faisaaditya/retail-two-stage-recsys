@@ -1,6 +1,6 @@
 # PRD: two-stage product recommender
 
-Last updated: 2026-12-15. Values marked **to decide** are not chosen yet; fill them in before the work that depends on them starts.
+Last updated: 2026-12-17. Values marked **to decide** are not chosen yet; fill them in before the work that depends on them starts.
 
 ## Problem
 
@@ -69,6 +69,6 @@ An online store wants to show each visitor the products they are most likely to 
 | ID | Question | Why it matters |
 |---|---|---|
 | D1 | Does evaluation use the buyer's events inside the test window before the purchase (session context), or only train + validation history? | With history only, about 81% of buyers get popularity by definition. With session context, item-to-item methods can help them. **Decided 2026-12-17: yes.** Any of the buyer's events strictly before the prediction time (the purchase timestamp) may be used, including test-window session events; nothing at or after it. Same for all models |
-| D2 | Recall@K denominator: number of bought items, or min(K, bought items)? | Changes the absolute numbers; must be the same for all models |
-| D3 | Remove bots before evaluation too, or only from training? | Affects which buyers count in the test set |
+| D2 | Recall@K denominator: number of bought items, or min(K, bought items)? | Changes the absolute numbers; must be the same for all models. **Diputuskan 2026-12-17:** Recall@10 dihitung per pembeli atas item unik yang ia beli di jendela uji (hit di top-10 dibagi jumlah item unik yang dibeli, bukan min(K, ...)), lalu dirata-rata per pembeli |
+| D3 | Remove bots before evaluation too, or only from training? | Affects which buyers count in the test set. **Diputuskan 2026-12-17:** semua pembeli ikut dievaluasi, plus laporan tambahan tanpa visitor di atas 47 event (p99,9 event per visitor, lihat `bot-threshold.md`). Di train, hanya visitor di atas 47 event yang tidak pernah addtocart atau transaction yang dibuang |
 | D4 | Thresholds marked **to decide** above | Acceptance |
