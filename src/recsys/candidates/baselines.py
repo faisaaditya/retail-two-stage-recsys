@@ -105,6 +105,18 @@ def category_popularity(popularity: Sequence[int], category_of: pd.Series) -> Re
     return recommend
 
 
+def echo_lists(history: pd.DataFrame) -> dict[int, list[int]]:
+    """Per visitor: item addtocart (paling baru dulu), lalu item view (paling baru dulu), tanpa duplikat."""
+    h = _latest_first(history)
+    etype = h["event"].astype(str)
+    carts = h[etype == "addtocart"].groupby("visitorid", sort=False)["itemid"].agg(list)
+    views = h[etype == "view"].groupby("visitorid", sort=False)["itemid"].agg(list)
+    out = {}
+    for v in set(carts.index) | set(views.index):
+        out[v] = list(dict.fromkeys((*carts.get(v, []), *views.get(v, []))))
+    return out
+
+
 def cart_echo(popularity: Sequence[int], fill: Recommender | None = None) -> Recommender:
     """E03: item addtocart di history (paling baru dulu), lalu item view (paling baru dulu), lalu isian.
 
@@ -114,17 +126,14 @@ def cart_echo(popularity: Sequence[int], fill: Recommender | None = None) -> Rec
     ranking = list(popularity)
 
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
-        h = _latest_first(history)
-        etype = h["event"].astype(str)
-        carts = h[etype == "addtocart"].groupby("visitorid", sort=False)["itemid"].agg(list)
-        views = h[etype == "view"].groupby("visitorid", sort=False)["itemid"].agg(list)
+        echo = echo_lists(history)
         extra: dict[int, list[int]] = {}
         if fill is not None:
             # 2k item isian cukup: paling banyak k di antaranya sudah ada di daftar echo
             f = fill(requests, history, 2 * k).sort_values(["visitorid", "rank"])
             extra = f.groupby("visitorid")["itemid"].agg(list).to_dict()
         lists = {
-            v: _top_k((*carts.get(v, []), *views.get(v, [])), [*extra.get(v, []), *ranking], k)
+            v: _top_k(echo.get(v, []), [*extra.get(v, []), *ranking], k)
             for v in requests["visitorid"]
         }
         return _to_frame(lists)

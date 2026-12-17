@@ -1,0 +1,13 @@
+# Kandidat co-visitation E06/E07 (docs/experiments.md; src/recsys/candidates/covisit.py)
+# Dibaca oleh scripts/run_covisit.py (format key: value sederhana, tanpa library YAML)
+# Dipilih 2026-12-17 di validation dari grid 2 x 2 (candidate recall@200 tertinggi): cosine (0 = skor mentah, 1 = cosine), intent_weights (0 = bobot seragam, 1 = bobot di bawah).
+cosine: 0
+intent_weights: 0
+# Bobot event bila intent_weights = 1 (bobot item b di sesi = bobot event terkuatnya).
+weight_view: 1
+weight_addtocart: 3
+weight_transaction: 5
+# Tetap, tidak dipilih: jumlah seed (item terbaru di history), tetangga per item, item terakhir per sesi.
+n_seeds: 5
+top_m: 100
+max_session_items: 30

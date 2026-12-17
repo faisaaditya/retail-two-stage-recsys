@@ -7,3 +7,6 @@ session_gap_minutes: 30
 long_tail_head_percent: 50
 # candidate_n: panjang daftar untuk candidate recall@N (AC6 di docs/PRD.md).
 candidate_n: 200
+# Uji signifikansi bootstrap berpasangan per pembeli (diputuskan 2026-12-17, docs/DESIGN.md "Significance").
+bootstrap_samples: 5000
+bootstrap_seed: 42

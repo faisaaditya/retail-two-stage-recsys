@@ -21,6 +21,8 @@ One change per experiment. Every run uses the same harness and split (`DESIGN.md
 | E03-purchase | 2026-12-17 | Pembanding, bukan untuk dibandingkan dengan model lain: dengan cutoff di waktu pembelian pertama, mengulang keranjang dan view di sesi pembelian sudah hampir menyelesaikan tugas (uji "ulangi history sendiri": Recall@10 0,94). Hanya dicatat sebagai bukti tugas itu terlalu mudah | Aturan yang sama dengan E03, tapi `cutoff="purchase"` | none | 0,9503 / 0,9650 / 0,8869 | 0,9432 / 0,9588 / 0,8758 | belum (MLflow belum dipasang); `scripts/run_baselines.py` | |
 | E04 | 2026-12-17 | A2: popularitas terbaru (bergulir per waktu prediksi) lebih baik dari E01, terutama untuk pembeli tanpa history, karena E01 sudah berumur 2 sampai 4 minggu saat test | Popularitas = pembeli unik per item dari event semua visitor dalam N hari sebelum pred_ts (termasuk event visitor lain di jendela evaluasi yang sudah terjadi), urutan seri sama dengan E01; N dipilih di validation: 7 hari (`configs/popularity.yaml`) | E01 | 0,0362 / 0,0337 / 0,0466 | 0,0256 / 0,0237 / 0,0337 | belum (MLflow belum dipasang); `scripts/run_recent_popularity.py` | |
 | E05 | 2026-12-17 | E03 dengan isian E04: sama dengan E04 untuk pembeli tanpa history, dan tidak lebih buruk dari E03 untuk pembeli dengan history | Sisa slot E03 diisi E04 (N yang sama), bukan E01 | E03 | 0,2709 / 0,2377 / 0,4143 | 0,2430 / 0,2182 / 0,3497 | belum (MLflow belum dipasang); `scripts/run_recent_popularity.py` | |
+| E06 | 2026-12-17 | Co-visitation (item yang dilihat bersama dalam satu sesi oleh visitor lain) menaikkan candidate recall@200 pembeli dengan history di atas E05 (test 0,6670). Untuk pembeli tanpa history tidak berubah (0,1049), karena mereka tidak punya item awal | Kandidat co-visitation dari 5 item terbaru di history pembeli, lalu isian E04; terpilih: skor mentah, bobot seragam | E05 | 0,0716 / 0,0620 / 0,1132 | 0,0441 / 0,0385 / 0,0680 | belum (MLflow belum dipasang); `scripts/run_covisit.py` || drop sebagai model tunggal; dipakai sebagai sumber kandidat di E07-first (diputuskan 2026-12-17) |
+| E07 | 2026-12-17 | Menggabungkan echo E05 dan co-visitation: Recall@10 tidak lebih rendah dari E05 dan candidate recall@200 lebih tinggi | Echo E05 + co-visitation, dua cara gabung dihitung berdampingan ("first" dan "interleave"), lalu isian E04. Angka di kolom ini: "first" (interleave: 0,2722 / 0,2426 / 0,4002 dan 0,2387 / 0,2168 / 0,3331) | E05 | 0,2772 / 0,2444 / 0,4186 | 0,2457 / 0,2211 / 0,3516 | belum (MLflow belum dipasang); `scripts/run_covisit.py` || keep: E07-first menjadi acuan baru, cara gabung "first"; interleave tidak dipakai (diputuskan 2026-12-17) |
 
 ## Notes per run
 
@@ -308,6 +310,152 @@ Bacaan:
 - Long-tail share sangat bergantung pada batas head: E02 untuk pembeli dengan history 0,69 dengan head 20%, tapi 0,17 dengan head 80%. Urutan antar run kurang lebih stabil di ketiga batas. E00 hampir 1 di semua batas.
 - Candidate recall@N: untuk 623 pembeli tanpa history, semua sumber yang ada masih rendah. Paling tinggi E04/E05 dengan 0,1577 pada N = 500, jadi ranker di atas sumber-sumber ini tidak bisa melampaui angka itu untuk segmen tersebut. Untuk pembeli dengan history, E05 sudah 0,6485 pada N = 50 dan hanya naik ke 0,6872 pada N = 500.
 - E00 pada candidate recall tidak naik searah dengan N, karena setiap N memakai sampel acak baru. Angkanya tetap hampir 0, sesuai harapan.
+
+### E06 dan E07 (co-visitation)
+
+Ditulis sebelum run (2026-12-17):
+
+- **Batasan yang sudah diketahui:** 623 pembeli test tanpa history tidak punya event sebelum sesi pembeliannya, jadi co-visitation tidak punya item awal untuk mereka. Hasil mereka sama dengan isian E04, dan sumber ini tidak bisa menaikkan candidate recall segmen itu.
+- **Data tabel co-visitation:** event semua visitor sebelum jendela evaluasi. Validation memakai train bersih; test memakai train bersih + val bersih. Sesi dipisah dengan `session_gap_minutes` (30). Tabel dibangun sekali, tidak bergulir.
+- **Grid di validation (E06):** skor mentah atau cosine × bobot event seragam atau bobot intent (view 1, addtocart 3, transaction 5).
+- **Tetap, tidak dipilih:** 5 seed (item terbaru, bobot 1/r), 100 tetangga per item, 30 item terakhir per sesi.
+- **Aturan pilih:** candidate recall@200 (`candidate_n`) tertinggi di validation untuk semua pembeli; seri dipecah dengan Recall@10. Parameter terpilih disimpan di `configs/covisit.yaml`. Test dijalankan sekali.
+- **E07:** dua cara gabung (echo dulu lalu co-visitation, atau bergantian) dihitung berdampingan di validation dan test. Cara gabung **tidak** dipilih di sini; itu keputusan pemilik proyek.
+- **Perbandingan dengan E05:** bootstrap berpasangan per pembeli (`evaluation/compare.py`) untuk Recall@10, NDCG@10, dan candidate recall@200.
+
+Hasil (2026-12-17). Grid E06 di validation (`python scripts/run_covisit.py val`, 153 detik):
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 | Candidate recall@200 |
+|---|---|---|---|---|---|---|
+| E06 (mentah, seragam) | semua | 1,131 | 0,0766 | 0,0413 | 0,0286 | 0,1940 |
+| E06 (mentah, seragam) | dengan history | 425 | 0,1210 | 0,0678 | 0,0476 | 0,3150 |
+| E06 (mentah, intent) | semua | 1,131 | 0,0743 | 0,0409 | 0,0289 | 0,1929 |
+| E06 (mentah, intent) | dengan history | 425 | 0,1148 | 0,0666 | 0,0484 | 0,3119 |
+| E06 (cosine, seragam) | semua | 1,131 | 0,0700 | 0,0366 | 0,0246 | 0,1895 |
+| E06 (cosine, seragam) | dengan history | 425 | 0,1033 | 0,0552 | 0,0369 | 0,3029 |
+| E06 (cosine, intent) | semua | 1,131 | 0,0674 | 0,0358 | 0,0248 | 0,1893 |
+| E06 (cosine, intent) | dengan history | 425 | 0,0964 | 0,0532 | 0,0375 | 0,3025 |
+
+Terpilih menurut aturan: skor mentah, bobot seragam (`configs/covisit.yaml`: `cosine: 0`, `intent_weights: 0`). Selisih antar varian kecil (candidate recall@200 semua 0,1893 sampai 0,1940). Normalisasi cosine dan bobot intent sama-sama sedikit menurunkan hasil.
+
+E05 sampai E07 di validation dengan parameter terpilih (tabel co-visitation dari train bersih, 105.032 item punya tetangga):
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 | Candidate recall@200 |
+|---|---|---|---|---|---|---|
+| E05 | semua | 1,131 | 0,2704 | 0,2343 | 0,2177 | 0,3261 |
+| E05 | baru | 938 | 0,2283 | 0,1973 | 0,1838 | 0,2856 |
+| E05 | kembali | 193 | 0,4748 | 0,4141 | 0,3825 | 0,5226 |
+| E05 | semua tanpa berat (D3) | 1,090 | 0,2698 | 0,2343 | 0,2184 | 0,3247 |
+| E05 | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 | 0,1212 |
+| E05 | dengan history | 425 | 0,6367 | 0,5815 | 0,5508 | 0,6663 |
+| E06 | semua | 1,131 | 0,0766 | 0,0413 | 0,0286 | 0,1940 |
+| E06 | baru | 938 | 0,0660 | 0,0351 | 0,0243 | 0,1700 |
+| E06 | kembali | 193 | 0,1282 | 0,0717 | 0,0494 | 0,3109 |
+| E06 | semua tanpa berat (D3) | 1,090 | 0,0759 | 0,0408 | 0,0284 | 0,1951 |
+| E06 | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 | 0,1212 |
+| E06 | dengan history | 425 | 0,1210 | 0,0678 | 0,0476 | 0,3150 |
+| E07-first | semua | 1,131 | 0,2757 | 0,2370 | 0,2196 | 0,3413 |
+| E07-first | baru | 938 | 0,2347 | 0,2010 | 0,1865 | 0,2989 |
+| E07-first | kembali | 193 | 0,4748 | 0,4119 | 0,3807 | 0,5474 |
+| E07-first | semua tanpa berat (D3) | 1,090 | 0,2753 | 0,2370 | 0,2204 | 0,3397 |
+| E07-first | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 | 0,1212 |
+| E07-first | dengan history | 425 | 0,6508 | 0,5884 | 0,5560 | 0,7069 |
+| E07-interleave | semua | 1,131 | 0,2706 | 0,2288 | 0,2092 | 0,3417 |
+| E07-interleave | baru | 938 | 0,2327 | 0,1948 | 0,1780 | 0,2989 |
+| E07-interleave | kembali | 193 | 0,4545 | 0,3943 | 0,3609 | 0,5499 |
+| E07-interleave | semua tanpa berat (D3) | 1,090 | 0,2699 | 0,2294 | 0,2108 | 0,3401 |
+| E07-interleave | tanpa history | 706 | 0,0499 | 0,0254 | 0,0172 | 0,1212 |
+| E07-interleave | dengan history | 425 | 0,6372 | 0,5668 | 0,5282 | 0,7080 |
+
+Selisih berpasangan terhadap E05 (bootstrap, selang 95%):
+
+| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |
+|---|---|---|---|---|---|
+| E06 | semua | recall@10 | -0,1938 | [-0,2181, -0,1702] | 10 / 248 |
+| E06 | semua | ndcg@10 | -0,1930 | [-0,2154, -0,1705] | 16 / 282 |
+| E06 | semua | recall@200 | -0,1320 | [-0,1549, -0,1102] | 26 / 186 |
+| E06 | dengan history | recall@10 | -0,5157 | [-0,5646, -0,4645] | 10 / 248 |
+| E06 | dengan history | ndcg@10 | -0,5137 | [-0,5591, -0,4664] | 16 / 282 |
+| E06 | dengan history | recall@200 | -0,3514 | [-0,4020, -0,2998] | 26 / 186 |
+| E07-first | semua | recall@10 | 0,0053 | [-0,0001, 0,0115] | 11 / 6 |
+| E07-first | semua | ndcg@10 | 0,0026 | [-0,0001, 0,0057] | 11 / 6 |
+| E07-first | semua | recall@200 | 0,0153 | [0,0075, 0,0235] | 30 / 7 |
+| E07-first | dengan history | recall@10 | 0,0141 | [0,0000, 0,0298] | 11 / 6 |
+| E07-first | dengan history | ndcg@10 | 0,0069 | [-0,0003, 0,0153] | 11 / 6 |
+| E07-first | dengan history | recall@200 | 0,0406 | [0,0206, 0,0629] | 30 / 7 |
+| E07-interleave | semua | recall@10 | 0,0002 | [-0,0066, 0,0073] | 13 / 17 |
+| E07-interleave | semua | ndcg@10 | -0,0055 | [-0,0091, -0,0017] | 16 / 89 |
+| E07-interleave | semua | recall@200 | 0,0157 | [0,0079, 0,0239] | 33 / 8 |
+| E07-interleave | dengan history | recall@10 | 0,0005 | [-0,0180, 0,0193] | 13 / 17 |
+| E07-interleave | dengan history | ndcg@10 | -0,0147 | [-0,0243, -0,0044] | 16 / 89 |
+| E07-interleave | dengan history | recall@200 | 0,0417 | [0,0218, 0,0639] | 33 / 8 |
+
+Test, dijalankan sekali (`python scripts/run_covisit.py test`, 71 detik; tabel dari train bersih + val bersih, 110.976 item punya tetangga):
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 | Candidate recall@200 |
+|---|---|---|---|---|---|---|
+| E05 | semua | 1,057 | 0,2709 | 0,2430 | 0,2258 | 0,3357 |
+| E05 | baru | 858 | 0,2377 | 0,2182 | 0,2050 | 0,2966 |
+| E05 | kembali | 199 | 0,4143 | 0,3497 | 0,3153 | 0,5039 |
+| E05 | semua tanpa berat (D3) | 1,022 | 0,2729 | 0,2451 | 0,2291 | 0,3373 |
+| E05 | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 | 0,1049 |
+| E05 | dengan history | 434 | 0,6167 | 0,5633 | 0,5300 | 0,6670 |
+| E06 | semua | 1,057 | 0,0716 | 0,0441 | 0,0313 | 0,1926 |
+| E06 | baru | 858 | 0,0620 | 0,0385 | 0,0272 | 0,1669 |
+| E06 | kembali | 199 | 0,1132 | 0,0680 | 0,0491 | 0,3037 |
+| E06 | semua tanpa berat (D3) | 1,022 | 0,0728 | 0,0444 | 0,0319 | 0,1938 |
+| E06 | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 | 0,1049 |
+| E06 | dengan history | 434 | 0,1313 | 0,0789 | 0,0564 | 0,3187 |
+| E07-first | semua | 1,057 | 0,2772 | 0,2457 | 0,2276 | 0,3540 |
+| E07-first | baru | 858 | 0,2444 | 0,2211 | 0,2070 | 0,3103 |
+| E07-first | kembali | 199 | 0,4186 | 0,3516 | 0,3165 | 0,5428 |
+| E07-first | semua tanpa berat (D3) | 1,022 | 0,2797 | 0,2480 | 0,2310 | 0,3559 |
+| E07-first | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 | 0,1049 |
+| E07-first | dengan history | 434 | 0,6320 | 0,5699 | 0,5346 | 0,7117 |
+| E07-interleave | semua | 1,057 | 0,2722 | 0,2387 | 0,2191 | 0,3544 |
+| E07-interleave | baru | 858 | 0,2426 | 0,2168 | 0,2009 | 0,3103 |
+| E07-interleave | kembali | 199 | 0,4002 | 0,3331 | 0,2977 | 0,5445 |
+| E07-interleave | semua tanpa berat (D3) | 1,022 | 0,2753 | 0,2419 | 0,2236 | 0,3557 |
+| E07-interleave | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 | 0,1049 |
+| E07-interleave | dengan history | 434 | 0,6199 | 0,5528 | 0,5139 | 0,7125 |
+
+Selisih berpasangan terhadap E05 (bootstrap, selang 95%):
+
+| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |
+|---|---|---|---|---|---|
+| E06 | semua | recall@10 | -0,1993 | [-0,2251, -0,1744] | 16 / 246 |
+| E06 | semua | ndcg@10 | -0,1989 | [-0,2230, -0,1754] | 31 / 276 |
+| E06 | semua | recall@200 | -0,1430 | [-0,1665, -0,1198] | 35 / 200 |
+| E06 | dengan history | recall@10 | -0,4854 | [-0,5363, -0,4332] | 16 / 246 |
+| E06 | dengan history | ndcg@10 | -0,4844 | [-0,5305, -0,4366] | 31 / 276 |
+| E06 | dengan history | recall@200 | -0,3483 | [-0,4003, -0,2944] | 35 / 200 |
+| E07-first | semua | recall@10 | 0,0063 | [0,0002, 0,0132] | 14 / 9 |
+| E07-first | semua | ndcg@10 | 0,0027 | [0,0001, 0,0058] | 18 / 9 |
+| E07-first | semua | recall@200 | 0,0184 | [0,0098, 0,0278] | 34 / 13 |
+| E07-first | dengan history | recall@10 | 0,0153 | [0,0001, 0,0316] | 14 / 9 |
+| E07-first | dengan history | ndcg@10 | 0,0067 | [0,0000, 0,0137] | 18 / 9 |
+| E07-first | dengan history | recall@200 | 0,0447 | [0,0244, 0,0674] | 34 / 13 |
+| E07-interleave | semua | recall@10 | 0,0013 | [-0,0067, 0,0097] | 17 / 22 |
+| E07-interleave | semua | ndcg@10 | -0,0043 | [-0,0082, -0,0002] | 26 / 82 |
+| E07-interleave | semua | recall@200 | 0,0187 | [0,0101, 0,0282] | 39 / 16 |
+| E07-interleave | dengan history | recall@10 | 0,0032 | [-0,0175, 0,0245] | 17 / 22 |
+| E07-interleave | dengan history | ndcg@10 | -0,0105 | [-0,0200, -0,0004] | 26 / 82 |
+| E07-interleave | dengan history | recall@200 | 0,0455 | [0,0248, 0,0684] | 39 / 16 |
+
+Bacaan:
+
+- **E06 sendirian jauh di bawah E05** (Recall@10 test 0,0716 vs 0,2709). Item yang dilihat bersama oleh visitor lain jauh lebih lemah daripada item yang sudah dilihat atau dimasukkan ke keranjang oleh pembeli itu sendiri.
+- **E07-first sedikit lebih baik dari E05, dan selang 95%-nya di atas nol di test** untuk Recall@10 (+0,0063), NDCG@10 (+0,0027), dan candidate recall@200 (+0,0184). Untuk pembeli dengan history, candidate recall@200 naik dari 0,6670 ke 0,7117. Validation menunjukkan arah yang sama, tapi selang Recall@10 dan NDCG@10 di sana masih menyentuh nol.
+- **E07-interleave** menaikkan candidate recall@200 sama besarnya (+0,0187), tapi menurunkan NDCG@10 (−0,0043, selang di bawah nol), karena item co-visitation mendorong item echo yang lebih kuat ke posisi bawah. Untuk daftar kandidat, keduanya setara; untuk top-10, "first" lebih baik.
+- **Pembeli tanpa history (623 di test) tidak berubah** (candidate recall@200 0,1049), sesuai batasan di atas. Co-visitation tidak bisa membantu segmen ini.
+- Parameter tetap (5 seed, 100 tetangga, 30 item per sesi) tidak dipilih di validation.
+- **Keputusan 2026-12-17 (pemilik proyek):**
+  1. Cara gabung: "first" (echo E05 dulu, lalu co-visitation, lalu isian E04). Hanya cara ini yang naik di Recall@10, NDCG@10, dan candidate recall@200 di test; interleave menurunkan NDCG@10.
+  2. E07-first menjadi acuan baru (menggantikan E05) untuk run berikutnya. Catatan: di validation kenaikan Recall@10 dan NDCG@10 belum signifikan (selang menyentuh nol); hanya di test selangnya di atas nol.
+  3. Tabel co-visitation tetap statis (dibangun sekali dari event sebelum jendela evaluasi). Versi bergulir per waktu prediksi dicoba nanti.
+  4. Empat parameter tetap (5 item awal, 100 tetangga, 30 item per sesi, bobot intent 1/3/5) belum dituning, karena selisih antar varian di grid kecil.
+  5. **Terbuka:** cara membantu 623 pembeli tanpa history dibahas terpisah. Salah satu opsi, memberi model item pertama dari sesi pembelian sebagai konteks, mengubah D1, jadi belum dikerjakan.
+- A4 di `research.md` diubah menjadi "didukung sebagian": bagian kandidat terjawab, ablation fitur view di ranker belum.
 
 ### E03-purchase
 
