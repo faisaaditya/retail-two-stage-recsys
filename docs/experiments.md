@@ -210,6 +210,105 @@ Bacaan:
 - E05 hampir sama dengan E03 (Recall@10 0,2709 vs 0,2660). Kenaikannya hanya dari segmen tanpa history (0,0300 vs 0,0238), dan pembeli dengan history tidak turun (0,6167 vs 0,6137). Hipotesis E05 terpenuhi, tapi efeknya kecil.
 - Uji signifikansi memakai bootstrap berpasangan dengan numpy; sejak 2026-12-17 ini cara baku di `DESIGN.md` (Wilcoxon tidak dipakai, scipy tidak dipasang).
 
+### Metrik tambahan E00 sampai E05 (test, 2026-12-17)
+
+`python scripts/run_extra_metrics.py` (97 detik). Pengaturan data sama dengan run E00 sampai E05; E04 dan E05 memakai N = 7 hari dari `configs/popularity.yaml`. Definisi metrik di `DESIGN.md` (Also reported). Tabel di bawah dibuat sebelum pilihan katalog, batas head, dan N diputuskan, jadi semua opsi dihitung berdampingan. **Keputusan 2026-12-17:** coverage dilaporkan atas kedua katalog, dengan item train (212.665) sebagai angka utama; batas head long-tail 50% (2.395 item); candidate recall memakai N = 200. Nilai head dan N ada di `configs/eval.yaml`; `scripts/run_extra_metrics.py` sekarang hanya menghitung pilihan itu (hasilnya sama dengan kolom yang bersangkutan di bawah).
+
+Akurasi per segmen (K = 10):
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |
+|---|---|---|---|---|---|
+| E00 | semua | 1,057 | 0,0009 | 0,0003 | 0,0001 |
+| E00 | baru | 858 | 0,0012 | 0,0004 | 0,0002 |
+| E00 | kembali | 199 | 0,0000 | 0,0000 | 0,0000 |
+| E00 | semua tanpa berat (D3) | 1,022 | 0,0010 | 0,0003 | 0,0001 |
+| E00 | tanpa history | 623 | 0,0016 | 0,0005 | 0,0002 |
+| E00 | dengan history | 434 | 0,0000 | 0,0000 | 0,0000 |
+| E01 | semua | 1,057 | 0,0284 | 0,0253 | 0,0195 |
+| E01 | baru | 858 | 0,0284 | 0,0244 | 0,0191 |
+| E01 | kembali | 199 | 0,0285 | 0,0289 | 0,0212 |
+| E01 | semua tanpa berat (D3) | 1,022 | 0,0284 | 0,0242 | 0,0193 |
+| E01 | tanpa history | 623 | 0,0238 | 0,0196 | 0,0153 |
+| E01 | dengan history | 434 | 0,0351 | 0,0334 | 0,0255 |
+| E02 | semua | 1,057 | 0,0932 | 0,0623 | 0,0483 |
+| E02 | baru | 858 | 0,0830 | 0,0536 | 0,0401 |
+| E02 | kembali | 199 | 0,1373 | 0,1000 | 0,0836 |
+| E02 | semua tanpa berat (D3) | 1,022 | 0,0958 | 0,0640 | 0,0498 |
+| E02 | tanpa history | 623 | 0,0238 | 0,0196 | 0,0153 |
+| E02 | dengan history | 434 | 0,1928 | 0,1237 | 0,0955 |
+| E03 | semua | 1,057 | 0,2660 | 0,2426 | 0,2270 |
+| E03 | baru | 858 | 0,2318 | 0,2176 | 0,2063 |
+| E03 | kembali | 199 | 0,4136 | 0,3504 | 0,3165 |
+| E03 | semua tanpa berat (D3) | 1,022 | 0,2686 | 0,2452 | 0,2305 |
+| E03 | tanpa history | 623 | 0,0238 | 0,0196 | 0,0153 |
+| E03 | dengan history | 434 | 0,6137 | 0,5626 | 0,5309 |
+| E04 | semua | 1,057 | 0,0362 | 0,0256 | 0,0171 |
+| E04 | baru | 858 | 0,0337 | 0,0237 | 0,0162 |
+| E04 | kembali | 199 | 0,0466 | 0,0337 | 0,0208 |
+| E04 | semua tanpa berat (D3) | 1,022 | 0,0350 | 0,0239 | 0,0165 |
+| E04 | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 |
+| E04 | dengan history | 434 | 0,0449 | 0,0339 | 0,0217 |
+| E05 | semua | 1,057 | 0,2709 | 0,2430 | 0,2258 |
+| E05 | baru | 858 | 0,2377 | 0,2182 | 0,2050 |
+| E05 | kembali | 199 | 0,4143 | 0,3497 | 0,3153 |
+| E05 | semua tanpa berat (D3) | 1,022 | 0,2729 | 0,2451 | 0,2291 |
+| E05 | tanpa history | 623 | 0,0300 | 0,0198 | 0,0138 |
+| E05 | dengan history | 434 | 0,6167 | 0,5633 | 0,5300 |
+
+Coverage@10 dan long-tail share@10. Kolom "Item unik" = jumlah item berbeda di semua daftar top-10 segmen itu:
+
+| Run | Segmen | Item unik | Coverage: item train | Coverage: item dibeli di train | Long-tail (head 20%) | Long-tail (head 50%) | Long-tail (head 80%) |
+|---|---|---|---|---|---|---|---|
+| E00 | semua | 10,316 | 0,0485 | 0,0511 | 0,9985 | 0,9878 | 0,9667 |
+| E00 | tanpa history | 6,135 | 0,0288 | 0,0293 | 0,9986 | 0,9892 | 0,9687 |
+| E00 | dengan history | 4,295 | 0,0202 | 0,0227 | 0,9984 | 0,9857 | 0,9638 |
+| E01 | semua | 10 | 0,0000 | 0,0010 | 0,0000 | 0,0000 | 0,0000 |
+| E01 | tanpa history | 10 | 0,0000 | 0,0010 | 0,0000 | 0,0000 | 0,0000 |
+| E01 | dengan history | 10 | 0,0000 | 0,0010 | 0,0000 | 0,0000 | 0,0000 |
+| E02 | semua | 2,037 | 0,0096 | 0,1683 | 0,2816 | 0,1410 | 0,0686 |
+| E02 | tanpa history | 10 | 0,0000 | 0,0010 | 0,0000 | 0,0000 | 0,0000 |
+| E02 | dengan history | 2,037 | 0,0096 | 0,1683 | 0,6857 | 0,3433 | 0,1671 |
+| E03 | semua | 1,466 | 0,0064 | 0,0579 | 0,1373 | 0,1197 | 0,1005 |
+| E03 | tanpa history | 10 | 0,0000 | 0,0010 | 0,0000 | 0,0000 | 0,0000 |
+| E03 | dengan history | 1,466 | 0,0064 | 0,0579 | 0,3343 | 0,2915 | 0,2447 |
+| E04 | semua | 43 | 0,0002 | 0,0029 | 0,2773 | 0,1735 | 0,1143 |
+| E04 | tanpa history | 42 | 0,0002 | 0,0029 | 0,2775 | 0,1751 | 0,1148 |
+| E04 | dengan history | 43 | 0,0002 | 0,0029 | 0,2770 | 0,1712 | 0,1136 |
+| E05 | semua | 1,469 | 0,0065 | 0,0578 | 0,3649 | 0,2597 | 0,1896 |
+| E05 | tanpa history | 42 | 0,0002 | 0,0029 | 0,2775 | 0,1751 | 0,1148 |
+| E05 | dengan history | 1,466 | 0,0064 | 0,0576 | 0,4903 | 0,3811 | 0,2970 |
+
+Candidate recall@N:
+
+| Run | Segmen | N = 50 | N = 100 | N = 200 | N = 500 |
+|---|---|---|---|---|---|
+| E00 | semua | 0,0000 | 0,0009 | 0,0002 | 0,0017 |
+| E00 | tanpa history | 0,0000 | 0,0000 | 0,0004 | 0,0008 |
+| E00 | dengan history | 0,0000 | 0,0023 | 0,0000 | 0,0030 |
+| E01 | semua | 0,0523 | 0,0711 | 0,0902 | 0,1341 |
+| E01 | tanpa history | 0,0485 | 0,0676 | 0,0849 | 0,1225 |
+| E01 | dengan history | 0,0579 | 0,0762 | 0,0979 | 0,1507 |
+| E02 | semua | 0,1776 | 0,2151 | 0,2544 | 0,3038 |
+| E02 | tanpa history | 0,0485 | 0,0676 | 0,0849 | 0,1225 |
+| E02 | dengan history | 0,3630 | 0,4269 | 0,4977 | 0,5640 |
+| E03 | semua | 0,2902 | 0,3066 | 0,3189 | 0,3512 |
+| E03 | tanpa history | 0,0485 | 0,0676 | 0,0849 | 0,1225 |
+| E03 | dengan history | 0,6371 | 0,6497 | 0,6549 | 0,6794 |
+| E04 | semua | 0,0635 | 0,0832 | 0,1177 | 0,1693 |
+| E04 | tanpa history | 0,0472 | 0,0673 | 0,1049 | 0,1577 |
+| E04 | dengan history | 0,0870 | 0,1059 | 0,1361 | 0,1859 |
+| E05 | semua | 0,2941 | 0,3093 | 0,3357 | 0,3751 |
+| E05 | tanpa history | 0,0472 | 0,0673 | 0,1049 | 0,1577 |
+| E05 | dengan history | 0,6485 | 0,6566 | 0,6670 | 0,6872 |
+
+Bacaan:
+
+- MAP@10 mengikuti urutan Recall@10 dan NDCG@10. Satu pengecualian: E04 lebih rendah dari E01 pada MAP@10 (0,0171 vs 0,0195), meski Recall@10-nya lebih tinggi. Item populer terbaru masuk top-10, tapi di posisi bawah; ini sejalan dengan NDCG@10 E04 yang tidak naik.
+- Coverage semua baseline sangat kecil terhadap katalog train (paling tinggi E02, 0,96% atau 2.037 item). E01 hanya 10 item untuk semua pembeli, dan E04 43 item. Katalog "item dibeli di train" memberi angka lebih terbaca, tapi tidak menghitung item yang hanya dilihat. Itu sebabnya E03 (1.466 item, banyak dari history pembeli) lebih rendah dari E02 di kolom itu.
+- Long-tail share sangat bergantung pada batas head: E02 untuk pembeli dengan history 0,69 dengan head 20%, tapi 0,17 dengan head 80%. Urutan antar run kurang lebih stabil di ketiga batas. E00 hampir 1 di semua batas.
+- Candidate recall@N: untuk 623 pembeli tanpa history, semua sumber yang ada masih rendah. Paling tinggi E04/E05 dengan 0,1577 pada N = 500, jadi ranker di atas sumber-sumber ini tidak bisa melampaui angka itu untuk segmen tersebut. Untuk pembeli dengan history, E05 sudah 0,6485 pada N = 50 dan hanya naik ke 0,6872 pada N = 500.
+- E00 pada candidate recall tidak naik searah dengan N, karena setiap N memakai sampel acak baru. Angkanya tetap hampir 0, sesuai harapan.
+
 ### E03-purchase
 
 Sama dengan E03, tapi `cutoff="purchase"`. Angka acuan dari uji yang sama: Recall@10 semua 0,9391. Hasil run: test 0,9503, val 0,9417. Batas atas dengan cutoff ini: test 0,9475 per pembeli, 0,7526 per item. Tidak masuk tabel hasil dan tidak dipakai untuk memilih model.

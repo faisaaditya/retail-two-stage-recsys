@@ -33,21 +33,37 @@ import pandas as pd
 
 from recsys.config import CONFIG_DIR, read_simple_yaml
 from recsys.data.clean import load_max_events
-from recsys.evaluation.metrics import ndcg_at_k, recall_at_k
+from recsys.evaluation.metrics import average_precision_at_k, ndcg_at_k, recall_at_k
 
 Recommender = Callable[[pd.DataFrame, pd.DataFrame, int], pd.DataFrame]
 EVAL_CONFIG = CONFIG_DIR / "eval.yaml"
 CUTOFFS = ("session", "purchase")
 
 
-def load_session_gap_minutes(path=EVAL_CONFIG) -> int:
-    """Baca `session_gap_minutes` dari config; tidak ada nilai default di kode."""
+def _load_eval_int(name: str, path, low: int, high: int | None = None) -> int:
+    """Baca satu bilangan bulat dari configs/eval.yaml; tidak ada nilai default di kode."""
     cfg = read_simple_yaml(path)
-    if "session_gap_minutes" not in cfg:
-        raise KeyError(f"session_gap_minutes tidak ada di {path}")
-    if cfg["session_gap_minutes"] < 1:
-        raise ValueError(f"session_gap_minutes harus >= 1, dapat {cfg['session_gap_minutes']}")
-    return cfg["session_gap_minutes"]
+    if name not in cfg:
+        raise KeyError(f"{name} tidak ada di {path}")
+    value = cfg[name]
+    if value < low or (high is not None and value > high):
+        raise ValueError(f"{name} harus di [{low}, {high if high is not None else 'tak hingga'}], dapat {value}")
+    return value
+
+
+def load_session_gap_minutes(path=EVAL_CONFIG) -> int:
+    """Jeda pemisah sesi dalam menit."""
+    return _load_eval_int("session_gap_minutes", path, 1)
+
+
+def load_long_tail_head_percent(path=EVAL_CONFIG) -> int:
+    """Persen pembelian train yang dicakup item head (untuk long-tail share)."""
+    return _load_eval_int("long_tail_head_percent", path, 1, 100)
+
+
+def load_candidate_n(path=EVAL_CONFIG) -> int:
+    """Panjang daftar untuk candidate recall@N (AC6)."""
+    return _load_eval_int("candidate_n", path, 1)
 
 
 def session_start(events: pd.DataFrame, at: pd.Series, gap_minutes: int) -> pd.Series:
@@ -122,7 +138,10 @@ def _check_recs(recs: pd.DataFrame, targets: pd.DataFrame, k: int) -> pd.DataFra
 
 
 def score(recs: pd.DataFrame, targets: pd.DataFrame, k: int) -> pd.DataFrame:
-    """Nilai per pembeli. Pembeli tanpa rekomendasi mendapat 0."""
+    """Nilai per pembeli, plus kolom `recommended` (tuple top-K) untuk metrik atas seluruh daftar.
+
+    Pembeli tanpa rekomendasi mendapat 0.
+    """
     top = _check_recs(recs, targets, k)
     lists = top.groupby("visitorid")["itemid"].agg(list)
     rows = []
@@ -134,6 +153,8 @@ def score(recs: pd.DataFrame, targets: pd.DataFrame, k: int) -> pd.DataFrame:
             "n_recommended": len(rec),
             f"recall@{k}": recall_at_k(rec, rel, k),
             f"ndcg@{k}": ndcg_at_k(rec, rel, k),
+            f"map@{k}": average_precision_at_k(rec, rel, k),
+            "recommended": tuple(rec),
         })
     return pd.DataFrame(rows)
 
@@ -159,9 +180,9 @@ def add_segments(
     return out
 
 
-def summarize(per_buyer: pd.DataFrame, k: int) -> pd.DataFrame:
-    """Rata-rata per pembeli untuk tiap segmen."""
-    segments = {
+def segments(per_buyer: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Potongan per_buyer untuk tiap segmen laporan."""
+    return {
         "semua": per_buyer,
         "baru": per_buyer[~per_buyer["returning"]],
         "kembali": per_buyer[per_buyer["returning"]],
@@ -169,13 +190,18 @@ def summarize(per_buyer: pd.DataFrame, k: int) -> pd.DataFrame:
         "tanpa history": per_buyer[~per_buyer["has_history"]],
         "dengan history": per_buyer[per_buyer["has_history"]],
     }
+
+
+def summarize(per_buyer: pd.DataFrame, k: int) -> pd.DataFrame:
+    """Rata-rata per pembeli untuk tiap segmen (Recall@K, NDCG@K, MAP@K)."""
     rows = []
-    for name, part in segments.items():
+    for name, part in segments(per_buyer).items():
         rows.append({
             "segmen": name,
             "pembeli": len(part),
             f"recall@{k}": part[f"recall@{k}"].mean(),
             f"ndcg@{k}": part[f"ndcg@{k}"].mean(),
+            f"map@{k}": part[f"map@{k}"].mean(),
             "tanpa rekomendasi": int((part["n_recommended"] == 0).sum()),
         })
     return pd.DataFrame(rows).set_index("segmen")

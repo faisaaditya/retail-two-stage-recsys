@@ -48,7 +48,7 @@ An online store wants to show each visitor the products they are most likely to 
 | AC3 | Final ranker beats global popularity on Recall@10 and NDCG@10, test window, all buyers | beats; margin **to decide** |
 | AC4 | Final ranker beats the best single candidate source on NDCG@10 | bootstrap berpasangan per pembeli (`DESIGN.md`, Significance): selang kepercayaan selisih NDCG@10 tidak mencakup nol; tingkat kepercayaan **to decide** (95% yang biasa) |
 | AC5 | Results reported separately for new and returning buyers | yes/no |
-| AC6 | Candidate recall@N reported (upper bound for the ranker) | N and minimum **to decide** |
+| AC6 | Candidate recall@N reported (upper bound for the ranker) | N = 200 (diputuskan 2026-12-17, `configs/eval.yaml`); minimum **to decide** |
 | AC7 | No leakage: all features use only events before the label cutoff, with a pytest that checks it. Event visitor lain boleh dipakai bila terjadi sebelum waktu prediksi, termasuk di jendela val/test (keputusan 2026-12-17, `DESIGN.md`) | test passes |
 | AC8 | `/recommend` p95 latency | < 100 ms |
 | AC9 | `/recommend` never returns an error or an empty list for an unknown visitor (fallback in `flow.md`) | test passes |

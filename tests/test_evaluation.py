@@ -259,3 +259,71 @@ def test_history_segment_scores_hand_computed():
     assert s.loc["dengan history", "recall@10"] == 0.5
     assert s.loc["tanpa history", "recall@10"] == 0.0
     assert s.loc["semua", "recall@10"] == 0.25
+
+
+# --- metrik tambahan: MAP@K, coverage, long-tail share
+
+
+def test_average_precision_hand_computed():
+    from recsys.evaluation.metrics import average_precision_at_k as ap
+
+    # relevan {1, 2}, daftar [1, 9, 2]: hit di posisi 1 (P = 1/1) dan 3 (P = 2/3) -> (1 + 2/3) / min(3, 2) = 0,8333
+    assert ap([1, 9, 2], {1, 2}, k=3) == pytest.approx((1 + 2 / 3) / 2)
+    # k = 2: hanya posisi 1 kena -> 1 / min(2, 2) = 0,5
+    assert ap([1, 9, 2], {1, 2}, k=2) == 0.5
+    # 12 item relevan, k = 10, semua 10 posisi kena -> 10 / min(10, 12) = 1
+    assert ap(list(range(10)), set(range(12)), k=10) == 1.0
+    assert ap([], {1}, k=10) == 0.0
+
+
+def test_coverage_counts_catalogue_items_only():
+    from recsys.evaluation.metrics import coverage
+
+    # daftar memuat 1, 2, 3, 99; katalog {1..5}; 99 di luar katalog -> 3 / 5
+    assert coverage([[1, 2], [2, 3, 99], []], catalogue={1, 2, 3, 4, 5}) == pytest.approx(0.6)
+    with pytest.raises(ValueError):
+        coverage([[1]], catalogue=set())
+
+
+def test_long_tail_share_is_mean_per_list():
+    from recsys.evaluation.metrics import long_tail_share
+
+    # head {1}: daftar [1, 2] -> 1/2 tail, [3, 4] -> 2/2 tail, daftar kosong dilewati -> (0,5 + 1) / 2 = 0,75
+    assert long_tail_share([[1, 2], [3, 4], []], head={1}) == pytest.approx(0.75)
+    assert math.isnan(long_tail_share([[]], head={1}))
+
+
+def test_head_items_cover_share_of_popularity():
+    from recsys.evaluation.metrics import head_items
+
+    pop = pd.Series({10: 5, 20: 3, 30: 1, 40: 1, 50: 0})  # total 10
+    assert head_items(pop, 0.5) == {10}  # 5/10 = 0,5 sudah mencapai batas
+    assert head_items(pop, 0.6) == {10, 20}  # 0,5 < 0,6 -> tambah 20 (0,8)
+    assert head_items(pop, 1.0) == {10, 20, 30, 40}  # item dengan hitungan 0 tidak pernah head
+    with pytest.raises(ValueError):
+        head_items(pop, 0)
+
+
+def test_evaluate_reports_map_and_recommended_lists():
+    # visitor 1: relevan {7, 8}, daftar [5, 7] -> AP = (1/2) / 2 = 0,25; visitor 2: relevan {4}, daftar [4] -> 1
+    def fixed(requests, history, k):
+        return recs({1: [5, 7], 2: [4]})
+
+    per_buyer, summary = evaluate(fixed, WINDOW, HISTORY, PRIOR, k=10, max_events=99, cutoff="purchase")
+    assert summary.loc["semua", "map@10"] == pytest.approx((0.25 + 1) / 2)
+    assert per_buyer.set_index("visitorid")["recommended"].to_dict() == {1: (5, 7), 2: (4,)}
+
+
+def test_repo_config_extra_metric_settings(tmp_path):
+    from recsys.evaluation.harness import load_candidate_n, load_long_tail_head_percent
+
+    assert load_long_tail_head_percent() == 50
+    assert load_candidate_n() == 200
+    bad = tmp_path / "eval.yaml"
+    bad.write_text("long_tail_head_percent: 120\ncandidate_n: 0\n")
+    with pytest.raises(ValueError):
+        load_long_tail_head_percent(bad)
+    with pytest.raises(ValueError):
+        load_candidate_n(bad)
+    with pytest.raises(KeyError):
+        load_session_gap_minutes(bad)
