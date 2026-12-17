@@ -68,7 +68,7 @@ An online store wants to show each visitor the products they are most likely to 
 
 | ID | Question | Why it matters |
 |---|---|---|
-| D1 | Does evaluation use the buyer's events inside the test window before the purchase (session context), or only train + validation history? | With history only, about 81% of buyers get popularity by definition. With session context, item-to-item methods can help them. Pick one before the harness is written (week 2) and keep it fixed |
+| D1 | Does evaluation use the buyer's events inside the test window before the purchase (session context), or only train + validation history? | With history only, about 81% of buyers get popularity by definition. With session context, item-to-item methods can help them. **Decided 2026-12-17: yes.** Any of the buyer's events strictly before the prediction time (the purchase timestamp) may be used, including test-window session events; nothing at or after it. Same for all models |
 | D2 | Recall@K denominator: number of bought items, or min(K, bought items)? | Changes the absolute numbers; must be the same for all models |
 | D3 | Remove bots before evaluation too, or only from training? | Affects which buyers count in the test set |
 | D4 | Thresholds marked **to decide** above | Acceptance |

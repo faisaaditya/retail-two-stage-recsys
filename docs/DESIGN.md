@@ -76,7 +76,7 @@ These rules apply to every number in the README and in `experiments.md`.
 
 - **Split:** temporal, from `configs/split.yaml` (train, then 14 days validation, then 14 days test). Candidate sources fit on train; the ranker learns from validation labels; final numbers come from test. Final models may refit on train + validation before the test run; write down which.
 - **Evaluated users:** visitors with at least one transaction in the window. Relevant items: the items they bought in that window.
-- **History available at prediction time:** decision D1 in `PRD.md`. Must be the same for all models.
+- **History available at prediction time:** every event of the user strictly before the purchase timestamp, test-window session events included (decision D1 in `PRD.md`, decided 2026-12-17). Must be the same for all models.
 - **Recall@K:** hits in top-K divided by the number of relevant items (or min(K, relevant), decision D2), averaged over users.
 - **NDCG@K:** binary relevance, log2 discount, divided by the ideal DCG for that user, averaged over users.
 - **Also reported:** MAP@10, coverage (unique items recommended / items in catalogue), long-tail share, candidate recall@N.
