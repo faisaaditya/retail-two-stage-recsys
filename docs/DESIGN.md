@@ -14,7 +14,7 @@ Last updated: 2026-12-17. Status column: **done** exists in the repo, **planned*
 | Feature builder (shared by training and API) | `src/recsys/features/` | done untuk E08 (2026-12-17): `category.py` (kategori per waktu, R2-a), `build.py` (kandidat E07-first dan 28 fitur); tes kebocoran di `tests/test_features.py` dan `tests/test_category.py` |
 | Ranker (LightGBM LambdaRank) | `src/recsys/ranker/` | in progress (2026-12-17): `lgbm.py`, `scripts/run_ranker.py`, `configs/ranker.yaml`; done sebagai reranker opsional (2026-12-17): validation dan test sudah dijalankan (`experiments.md`, E08: NDCG@10 naik nyata, Recall@10 semua pembeli tidak, jadi R4 tidak terpenuhi). Keputusan 2026-12-17: tidak dipakai sebagai model utama; E07-first tetap model utama, dan ranker disimpan sebagai reranker opsional untuk pembeli dengan history; rancangan dan keputusan R1 sampai R5 di bagian "Rancangan ranker" |
 | API service (FastAPI) | `src/recsys/api/` | planned, week 7 |
-| Demo UI (Streamlit) | `demo/` | planned, week 8 |
+| Demo UI (Streamlit) | `demo/` | demo HTML statis done (2026-12-17; keputusan pemilik proyek: HTML dulu, tanpa dependensi baru): `scripts/make_demo.py` -> `demo/index.html`, `src/recsys/report.py`, `tests/test_report.py`. Streamlit belum dibuat |
 
 Architecture diagram: see `flow.md`.
 

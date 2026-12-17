@@ -1,38 +1,144 @@
 # Two-stage e-commerce recommender (RetailRocket)
 
-> Status: week 1 of 8. Data download and data check are in place; models come next.
+Recommends the products a visitor is most likely to **buy** in their next visit, from views, add-to-carts and purchases of one online store. Built and evaluated like production work: a strict time-based split, one evaluation harness for every model, leakage tests, pre-registered experiments and paired bootstrap tests.
+
+> Status (2026-12-17): offline modelling done up to a LightGBM LambdaRank reranker, plus a static HTML demo of test buyers (`demo/index.html`). API and Docker are not built yet. Full experiment log: [docs/experiments.md](docs/experiments.md).
+
+## Results at a glance
+
+Test window (last 14 days, 1,057 buyers, run once after selection on validation):
+
+- **Main model: E07-first**, a candidate list with no learned ranker:
+  1. the buyer's own add-to-carts and views;
+  2. then items co-visited with them by other visitors;
+  3. then 7-day rolling popularity.
+
+  It scores **Recall@10 0.2772 and NDCG@10 0.2457**, against 0.0284 and 0.0253 for global popularity.
+- **LightGBM LambdaRank reranker (E08)** on top of the 200 E07-first candidates:
+  - NDCG@10 rises significantly to 0.2524 (+0.0067, 95% CI [0.0025, 0.0110]).
+  - Recall@10 rises to 0.2815, but the gain is not significant (CI [-0.0006, 0.0097]).
+
+  It therefore fails the success rule written before the test run, and is kept as an optional reranker for buyers with history.
+- **The limit is the candidate stage.** 623 of 1,057 test buyers (58.9%) have no event before their purchase session. For them every model falls back to popularity: Recall@10 0.0300, and candidate recall@200 only 0.1049.
 
 ## Problem
 
-An online store wants to recommend the products a visitor is most likely to **buy**, based on what they viewed, added to cart and bought before.
+An online store wants a short list of products a visitor is likely to buy.
 
-**Primary offline KPI:** Recall@10 and NDCG@10 on **purchase** events in a held-out time window (not on views).
-**Secondary:** MAP@10, catalogue coverage, share of long-tail items, results per segment (new vs returning visitors, popular vs long-tail items).
-**System target:** p95 latency under 100 ms for `/recommend` on a laptop.
-
-## Planned approach
-
-Candidates from several sources (popularity, item-kNN, ALS/BPR, category-based) are merged and re-ranked by a LightGBM LambdaRank model, then served through FastAPI. Evaluation uses a strict time-based split, one pipeline for all models, several seeds and paired significance tests.
-
-Status 2026-12-17: model utama saat ini E07-first (echo history pembeli, lalu co-visitation, lalu popularitas bergulir). Ranker LambdaRank (E08) menaikkan NDCG@10 secara nyata, tapi kenaikan Recall@10-nya tidak nyata, jadi tidak lolos kriteria R4. Ranker disimpan sebagai reranker opsional untuk pembeli dengan history (`docs/experiments.md`).
+- **Primary offline KPI:** Recall@10 and NDCG@10 on **purchases** in a held-out time window (not on views).
+- **Secondary:** MAP@10, catalogue coverage, long-tail share, candidate recall@200, and results per segment.
+- **System target (not built yet):** p95 latency under 100 ms for `/recommend` on a laptop.
 
 ## Data
 
-RetailRocket e-commerce dataset (Kaggle dataset `retailrocket/ecommerce-dataset`): `events.csv` (view / addtocart / transaction), `item_properties_part1.csv`, `item_properties_part2.csv` (mostly hashed values) and `category_tree.csv`.
+RetailRocket e-commerce dataset (Kaggle `retailrocket/ecommerce-dataset`). Item properties other than the category are hashed, so content features are limited to the category. The data is not committed to this repository.
 
-License: CC BY-NC-SA 4.0 (dataset terms), see the License section below. The data is not committed to this repository.
+| Fact (from [docs/research.md](docs/research.md)) | Value |
+|---|---|
+| Files | `events.csv` (view / addtocart / transaction), `item_properties_part1.csv`, `item_properties_part2.csv`, `category_tree.csv` |
+| Events | 2,756,101 |
+| Visitors | 1,407,580 |
+| Time span | 139 days, 2015-05-03 to 2015-09-18 |
+| Event mix | view 96.67%, addtocart 2.52%, transaction 0.81% |
 
-## Quickstart (WSL Ubuntu 24.04, Python 3.12)
+## Evaluation protocol
+
+Full rules: [docs/DESIGN.md](docs/DESIGN.md), Evaluation standard.
+
+- **Time-based split:** train, then 14 days validation, then 14 days test. Choices are made on validation; test is run once per experiment.
+- **One prediction per buyer**, at the **start of the session that contains their first purchase** in the window (a session ends after a 30-minute gap). The task is "what will this visitor buy in this visit", without seeing the purchase session itself.
+- **Relevant items:** all unique items the buyer bought in the window. Recall@10 = hits / bought items, averaged per buyer.
+- **No leakage:**
+  - The model sees only the buyer's own events before the prediction time.
+  - Other visitors' events may be used only if they happened before that time. A pytest adds events at or after the prediction time and checks that the output does not change.
+  - Item categories are looked up as of the prediction time.
+- **Bots:** in train and validation, visitors with more than 47 events and no add-to-cart or purchase are removed. All test buyers are evaluated, with an extra report that leaves out heavy visitors.
+- **Segments:** new vs returning buyers, and buyers **with vs without history** (any event before the prediction time).
+- **Significance:** paired bootstrap per buyer (5,000 resamples, seed 42, 95% CI).
+
+## Approach
+
+1. **Candidates**, 200 per buyer (E07-first):
+   - **echo:** the buyer's add-to-carts, then views, most recent first;
+   - **co-visitation:** items viewed in the same session by other visitors, built from events before the evaluation window and seeded by the buyer's 5 latest items;
+   - **7-day rolling popularity:** unique buyers in the 7 days before the prediction time;
+   - global popularity as a last fallback.
+2. **Reranker** (E08, optional): LightGBM LambdaRank on 28 features:
+   - buyer history counts and recency;
+   - buyer-item interactions;
+   - co-visitation scores;
+   - 7-day item counts;
+   - point-in-time category features;
+   - candidate source and position.
+
+   Labels come from four 14-day windows at the end of train. Validation is used only for selection. The ranker is applied only to buyers with history; buyers without history keep the E07-first order.
+
+## Results (test window)
+
+Buyers: 1,057 in total, 434 with history, 623 without. Numbers are copied from [docs/experiments.md](docs/experiments.md).
+
+| Run | Model | Recall@10 | NDCG@10 | MAP@10 | Recall@10, with history | Recall@10, without history | Candidate recall@200 |
+|---|---|---|---|---|---|---|---|
+| E00 | Random | 0.0009 | 0.0003 | 0.0001 | 0.0000 | 0.0016 | 0.0002 |
+| E01 | Global popularity (unique buyers in train) | 0.0284 | 0.0253 | 0.0195 | 0.0351 | 0.0238 | 0.0902 |
+| E02 | Category popularity (category of latest history item) | 0.0932 | 0.0623 | 0.0483 | 0.1928 | 0.0238 | 0.2544 |
+| E03 | Echo (add-to-carts, then views), filled with E01 | 0.2660 | 0.2426 | 0.2270 | 0.6137 | 0.0238 | 0.3189 |
+| E04 | 7-day rolling popularity | 0.0362 | 0.0256 | 0.0171 | 0.0449 | 0.0300 | 0.1177 |
+| E05 | Echo, filled with E04 | 0.2709 | 0.2430 | 0.2258 | 0.6167 | 0.0300 | 0.3357 |
+| E06 | Co-visitation alone | 0.0716 | 0.0441 | 0.0313 | 0.1313 | 0.0300 | 0.1926 |
+| **E07-first** | **Echo, then co-visitation, then E04 (main model)** | **0.2772** | **0.2457** | **0.2276** | **0.6320** | **0.0300** | **0.3540** |
+| E08 | LambdaRank on E07-first candidates, buyers with history only | 0.2815 | 0.2524 | 0.2352 | 0.6425 | 0.0300 | same 200 candidates as E07-first |
+
+Paired bootstrap differences (95% CI):
+
+| Comparison | Segment | Recall@10 | NDCG@10 | Candidate recall@200 |
+|---|---|---|---|---|
+| E07-first vs E05 | all buyers | +0.0063 [0.0002, 0.0132] | +0.0027 [0.0001, 0.0058] | +0.0184 [0.0098, 0.0278] |
+| E08 vs E07-first | all buyers | +0.0043 [-0.0006, 0.0097] | +0.0067 [0.0025, 0.0110] | (same candidates) |
+| E08 vs E07-first | with history | +0.0105 [-0.0014, 0.0227] | +0.0162 [0.0065, 0.0270] | (same candidates) |
+
+## Findings
+
+- **The buyer's own recent add-to-carts and views are by far the strongest signal.** E03 lifts Recall@10 from 0.0284 (E01) to 0.2660, and for buyers with history to 0.6137.
+- **Co-visitation alone is weak (E06), but useful as an addition.** Placed after the echo items (E07-first), it gives a small but significant gain over E05 on Recall@10, NDCG@10 and candidate recall@200. Interleaving it with the echo items instead lowered NDCG@10.
+- **The reranker improves order, not coverage.** E08 moves bought items higher inside the top-10 (NDCG@10 up significantly), but adds few new hits (Recall@10 gain not significant).
+  - The success rule (R4) was fixed before the test run and required a significant Recall@10 gain, so E07-first stays the main model.
+  - The first ranker version, which also reranked buyers without history, was worse than E07-first on validation. This led to the "history only" setup.
+- **Buyers without history are the open problem.** No current source does well for them: their best candidate recall@200 is 0.1049, from rolling popularity.
+
+## Run it
+
+WSL Ubuntu 24.04, Python 3.12. Dependencies are pinned in `requirements*.txt`: numpy, pandas, lightgbm 4.6.0, scipy, and pytest for tests.
 
 ```bash
 python3 -m venv ~/venvs/ecomrec
 source ~/venvs/ecomrec/bin/activate
 pip install -r requirements-dev.txt -e .
-python -m pytest -q                       # runs on synthetic data, no download needed
+python -m pytest -q                       # synthetic data, no download needed
 
 # put the Kaggle zip (archive.zip) into data/raw/, then:
 python scripts/download_data.py           # extracts the 4 CSVs and writes docs/data-files.md
 python scripts/check_data.py              # writes docs/data-check.md
+```
+
+Experiments (each prints Markdown tables that are copied into `docs/experiments.md`):
+
+```bash
+python scripts/run_baselines.py                 # E00-E03 on validation and test
+python scripts/run_recent_popularity.py val     # E04/E05: choose N days on validation
+python scripts/run_recent_popularity.py test    #          then test once
+python scripts/run_extra_metrics.py             # MAP@10, coverage, long-tail share, candidate recall@N
+python scripts/run_covisit.py val               # E06/E07: choose co-visitation settings on validation
+python scripts/run_covisit.py test              #          then test once
+python scripts/run_ranker.py val2               # E08: choose windows and hyperparameters on validation
+python scripts/run_ranker.py test               #      then test once (about 10 minutes)
+```
+
+Demo: a static HTML page (`demo/index.html`, about 70 KB, no JavaScript and no external files). It shows 12 test buyers, two per group, picked with a fixed seed and including failures. For each buyer you see the events before the visit, and the top-10 of E07-first and E08 with bought items marked:
+
+```bash
+python scripts/make_demo.py          # about 10 minutes the first time (trains E08); later runs reuse data/models/
+xdg-open demo/index.html             # or open the file in any browser (from WSL: explorer.exe demo\index.html)
 ```
 
 Dry run without the real data:
@@ -45,23 +151,43 @@ python scripts/check_data.py --raw-dir data/sample --out /tmp/sample-check.md
 ## Layout
 
 ```
-configs/            split windows (val_days, test_days)
-scripts/            download_data.py, check_data.py, make_sample_data.py
-src/recsys/data/    load + validate CSVs, time-based split, synthetic sample
-tests/              pytest on synthetic data
-docs/               setup notes, data checks
+configs/                  split, cleaning, evaluation, popularity, co-visitation and ranker settings
+scripts/                  data download and check, one run script per experiment, make_demo.py
+demo/index.html           static demo page (generated by scripts/make_demo.py)
+src/recsys/data/          load and validate CSVs, time-based split, cleaning, synthetic sample
+src/recsys/evaluation/    harness (prediction time, segments), metrics, paired bootstrap
+src/recsys/candidates/    baselines, rolling popularity, co-visitation
+src/recsys/features/      E07-first candidates and ranker features, point-in-time categories
+src/recsys/ranker/        LightGBM LambdaRank training and reranking
+src/recsys/report.py      demo page: buyer selection and HTML rendering
+tests/                    pytest on synthetic data, including leakage tests
+notebooks/01_eda.ipynb    events per day, events per visitor
+docs/                     research, PRD, design, experiment log, setup notes
 ```
 
-## Roadmap
+## Limitations and next steps
 
-1. Repo, data, data check (this commit)
-2. Cleaning, KPI, evaluation harness, popularity baseline, MLflow
-3. Item-kNN, ALS/BPR
-4. Category-based candidates, cold start, candidate recall
-5. Feature module, LightGBM ranker
-6. Ablations, segment analysis, significance tests
-7. FastAPI, Docker Compose, Postgres logging, load test
-8. Demo, drift check, final README
+**Limitations:**
+- 2015 data from one store.
+- Hashed item properties, so content features are limited to the category.
+- Bot filtering is a heuristic.
+- Most test buyers have no history.
+- Experiments are logged in Markdown; MLflow is not set up yet.
+
+**Next steps:**
+- Better candidates for buyers without history.
+- Item-kNN / ALS candidate sources.
+- FastAPI service and Docker Compose with a latency test.
+- An interactive demo or API front end. A static demo page already exists: `demo/index.html`.
+
+## Project docs
+
+- [docs/research.md](docs/research.md): measured facts about the data, assumptions to test, baselines to beat
+- [docs/PRD.md](docs/PRD.md): problem, metrics, constraints, acceptance criteria, open decisions
+- [docs/flow.md](docs/flow.md): training and request flow, fallbacks, error handling
+- [docs/DESIGN.md](docs/DESIGN.md): components, data contracts, evaluation standard, ranker design
+- [docs/experiments.md](docs/experiments.md): one change per experiment, with hypothesis, result and decision
+- [docs/setup.md](docs/setup.md): environment changes
 
 ## License
 
@@ -502,15 +628,3 @@ the avoidance of doubt, this paragraph does not form part of the
 public licenses.
 
 Creative Commons may be contacted at creativecommons.org.
-
-## Project docs
-
-Read these before starting a work session; they keep each step tied to a goal.
-
-- [docs/research.md](docs/research.md): measured facts about the data, assumptions to test, baselines to beat
-- [docs/PRD.md](docs/PRD.md): problem, metrics, constraints, acceptance criteria, open decisions
-- [docs/flow.md](docs/flow.md): training and request flow, fallbacks, error handling
-- [docs/DESIGN.md](docs/DESIGN.md): components, data contracts, API format, evaluation standard, model card
-- [docs/experiments.md](docs/experiments.md): one change per experiment, with hypothesis, result and decision
-
-Working loop: baseline first, one evaluation harness for all models, one change per experiment, ablations once the full model works, then a clickable demo.

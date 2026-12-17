@@ -101,6 +101,21 @@ class Setup:
                     ctx=self.context(visible, pd.concat([self.ctrain, self.cval]), self.static_train))
 
 
+def final_booster(s: Setup, rc: dict):
+    """Ranker E08 untuk test: jendela val + n_windows jendela train, test_boost_round ronde (configs/ranker.yaml)."""
+    rounds = int(rc["test_boost_round"])
+    if rounds < 1:
+        raise SystemExit("test_boost_round di configs/ranker.yaml belum diisi (iterasi terbaik di validation)")
+    nw = int(rc["n_windows"])
+    print(f"Jendela label: val + {nw} jendela train, {rounds} ronde:")
+    vs = s.eval_setup("val")
+    val_lab, _ = s.labelled(vs["window"], vs["visible"], vs["ctx"])
+    ho = bool(rc["history_only"])
+    frames = [keep_groups_with_positive(val_lab, ho)] + [s.train_window(j, int(rc["window_days"]), ho)
+                                                      for j in range(1, nw + 1)]
+    return train_ranker(frames, params_from_config(rc), rounds)
+
+
 def report(results: dict, reference: str) -> None:
     print("| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |")
     print("|---|---|---|---|---|---|")
@@ -206,17 +221,8 @@ def main() -> None:
         print(f"\nPentingnya fitur, {name}:")
         importance(runs[best[0]][0])
     else:
-        rounds = int(rc["test_boost_round"])
-        if rounds < 1:
-            raise SystemExit("test_boost_round di configs/ranker.yaml belum diisi (iterasi terbaik di validation)")
-        nw = int(rc["n_windows"])
-        print(f"Jendela label: val + {nw} jendela train, {rounds} ronde:")
-        vs = s.eval_setup("val")
-        val_lab, _ = s.labelled(vs["window"], vs["visible"], vs["ctx"])
+        b = final_booster(s, rc)
         ho = bool(rc["history_only"])
-        frames = [keep_groups_with_positive(val_lab, ho)] + [s.train_window(j, int(rc["window_days"]), ho)
-                                                          for j in range(1, nw + 1)]
-        b = train_ranker(frames, params, rounds)
         results["E08"] = evaluate(ranker_model(b, ctx, s.n, lab, history_only=ho), ev["window"], ev["visible"],
                                   ev["prior"], k=K)
         print()
