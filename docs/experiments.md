@@ -19,6 +19,8 @@ One change per experiment. Every run uses the same harness and split (`DESIGN.md
 | E02 | 2026-12-17 | Category popularity beats global popularity (A3) | Category popularity instead of global (kategori item terbaru di history; tanpa history = E01) | E01 | 0,0932 / 0,0830 / 0,1373 | 0,0623 / 0,0536 / 0,1000 | belum (MLflow belum dipasang); `scripts/run_baselines.py` | |
 | E03 | 2026-12-17 | Cart-echo dari kunjungan sebelumnya (cutoff awal sesi pembelian): lebih baik dari E01 untuk pembeli kembali; sama dengan E01 untuk pembeli tanpa history sebelum sesi pembelian (58,9% pembeli test), karena isinya murni popularitas; Recall@10 keseluruhan sedikit di atas 0,24. Menjadi angka pertama yang wajib dikalahkan ranker | Item yang pernah addtocart di kunjungan sebelum sesi pembelian dulu, lalu item yang pernah dilihat, masing-masing dari yang paling baru; sisa slot diisi E01 | E01 | 0,2660 / 0,2318 / 0,4136 | 0,2426 / 0,2176 / 0,3504 | belum (MLflow belum dipasang); `scripts/run_baselines.py` | |
 | E03-purchase | 2026-12-17 | Pembanding, bukan untuk dibandingkan dengan model lain: dengan cutoff di waktu pembelian pertama, mengulang keranjang dan view di sesi pembelian sudah hampir menyelesaikan tugas (uji "ulangi history sendiri": Recall@10 0,94). Hanya dicatat sebagai bukti tugas itu terlalu mudah | Aturan yang sama dengan E03, tapi `cutoff="purchase"` | none | 0,9503 / 0,9650 / 0,8869 | 0,9432 / 0,9588 / 0,8758 | belum (MLflow belum dipasang); `scripts/run_baselines.py` | |
+| E04 | 2026-12-17 | A2: popularitas terbaru (bergulir per waktu prediksi) lebih baik dari E01, terutama untuk pembeli tanpa history, karena E01 sudah berumur 2 sampai 4 minggu saat test | Popularitas = pembeli unik per item dari event semua visitor dalam N hari sebelum pred_ts (termasuk event visitor lain di jendela evaluasi yang sudah terjadi), urutan seri sama dengan E01; N dipilih di validation: 7 hari (`configs/popularity.yaml`) | E01 | 0,0362 / 0,0337 / 0,0466 | 0,0256 / 0,0237 / 0,0337 | belum (MLflow belum dipasang); `scripts/run_recent_popularity.py` | |
+| E05 | 2026-12-17 | E03 dengan isian E04: sama dengan E04 untuk pembeli tanpa history, dan tidak lebih buruk dari E03 untuk pembeli dengan history | Sisa slot E03 diisi E04 (N yang sama), bukan E01 | E03 | 0,2709 / 0,2377 / 0,4143 | 0,2430 / 0,2182 / 0,3497 | belum (MLflow belum dipasang); `scripts/run_recent_popularity.py` | |
 
 ## Notes per run
 
@@ -134,6 +136,79 @@ Hasil run: lihat bagian "Baseline minggu 2" di atas. Batas atas (item yang dibel
 Angka acuan dari uji "ulangi history sendiri" tanpa isian popularitas (2026-12-17, belum dicatat sebagai run): Recall@10 semua 0,2416, baru 0,2093, kembali 0,3810, tanpa visitor berat 0,2444, tanpa history 0 (623 pembeli), dengan history 0,5885 (434 pembeli).
 
 Bagian hipotesis "sama dengan E01 untuk pembeli tanpa history" diuji lewat segmen harness "tanpa history": angka E03 dan E01 di segmen itu harus identik. Bagian "lebih baik dari E01" paling jelas terlihat di segmen "dengan history".
+
+### E04 dan E05 (uji A2)
+
+Ditulis sebelum run (2026-12-17):
+
+- Data: untuk tiap pembeli, event semua visitor dengan `pred_ts - N hari <= timestamp < pred_ts`. Sumbernya sama dengan history harness: validation = train bersih + val bersih; test = train bersih + val bersih + test. Tidak ada event pada atau sesudah pred_ts yang dipakai (dites di `tests/test_recent.py`). Ini mengubah aturan lama "sinyal visitor lain hanya dari train atau train + val"; lihat `DESIGN.md`.
+- Grid N: 1, 3, 7, 14, 30 hari, dan tanpa batas (semua event sebelum pred_ts).
+- Aturan pilih: N dengan Recall@10 tertinggi di validation untuk semua pembeli; seri dipecah dengan NDCG@10. Test dijalankan **sekali** dengan N terpilih. E05 memakai N yang sama, tanpa pemilihan ulang.
+- A2 di `research.md` diubah hanya bila E04 lebih baik dari E01 di validation dan test, untuk semua pembeli dan segmen tanpa history.
+
+Hasil (2026-12-17). Grid di validation (`python scripts/run_recent_popularity.py val`, 86 detik):
+
+| N | Recall@10 semua | NDCG@10 semua | Recall@10 tanpa history | Recall@10 dengan history |
+|---|---|---|---|---|
+| E01 (statis) | 0,0128 | 0,0125 | 0,0132 | 0,0122 |
+| 1 hari | 0,0354 | 0,0235 | 0,0391 | 0,0291 |
+| 3 hari | 0,0449 | 0,0285 | 0,0504 | 0,0359 |
+| **7 hari** | **0,0455** | 0,0241 | 0,0499 | 0,0383 |
+| 14 hari | 0,0393 | 0,0228 | 0,0425 | 0,0341 |
+| 30 hari | 0,0339 | 0,0213 | 0,0386 | 0,0259 |
+| tanpa batas | 0,0155 | 0,0133 | 0,0174 | 0,0122 |
+
+N terpilih menurut aturan: 7 hari. Selisihnya dengan 3 hari sangat tipis (Recall@10 0,0455 vs 0,0449), sementara NDCG@10 3 hari lebih tinggi (0,0285 vs 0,0241). Aturan tetap diikuti.
+
+Test, dijalankan sekali dengan N = 7 (`python scripts/run_recent_popularity.py test`, 22 detik):
+
+| Run | Segmen | Pembeli | Recall@10 | NDCG@10 |
+|---|---|---|---|---|
+| E01 | semua | 1,057 | 0,0284 | 0,0253 |
+| E01 | baru | 858 | 0,0284 | 0,0244 |
+| E01 | kembali | 199 | 0,0285 | 0,0289 |
+| E01 | semua tanpa berat (D3) | 1,022 | 0,0284 | 0,0242 |
+| E01 | tanpa history | 623 | 0,0238 | 0,0196 |
+| E01 | dengan history | 434 | 0,0351 | 0,0334 |
+| E04 (7 hari) | semua | 1,057 | 0,0362 | 0,0256 |
+| E04 (7 hari) | baru | 858 | 0,0337 | 0,0237 |
+| E04 (7 hari) | kembali | 199 | 0,0466 | 0,0337 |
+| E04 (7 hari) | semua tanpa berat (D3) | 1,022 | 0,0350 | 0,0239 |
+| E04 (7 hari) | tanpa history | 623 | 0,0300 | 0,0198 |
+| E04 (7 hari) | dengan history | 434 | 0,0449 | 0,0339 |
+| E03 | semua | 1,057 | 0,2660 | 0,2426 |
+| E03 | baru | 858 | 0,2318 | 0,2176 |
+| E03 | kembali | 199 | 0,4136 | 0,3504 |
+| E03 | semua tanpa berat (D3) | 1,022 | 0,2686 | 0,2452 |
+| E03 | tanpa history | 623 | 0,0238 | 0,0196 |
+| E03 | dengan history | 434 | 0,6137 | 0,5626 |
+| E05 (7 hari) | semua | 1,057 | 0,2709 | 0,2430 |
+| E05 (7 hari) | baru | 858 | 0,2377 | 0,2182 |
+| E05 (7 hari) | kembali | 199 | 0,4143 | 0,3497 |
+| E05 (7 hari) | semua tanpa berat (D3) | 1,022 | 0,2729 | 0,2451 |
+| E05 (7 hari) | tanpa history | 623 | 0,0300 | 0,0198 |
+| E05 (7 hari) | dengan history | 434 | 0,6167 | 0,5633 |
+
+Selisih berpasangan E04 − E01 per pembeli, bootstrap 5.000 kali (seed 42), selang 95%:
+
+| Jendela | Segmen | Metrik | Selisih | Selang 95% | Pembeli menang / kalah |
+|---|---|---|---|---|---|
+| val | semua | Recall@10 | +0,0327 | [+0,0219, +0,0436] | 47 / 11 |
+| val | semua | NDCG@10 | +0,0115 | [+0,0050, +0,0184] | 47 / 25 |
+| val | tanpa history | Recall@10 | +0,0367 | [+0,0231, +0,0516] | 30 / 6 |
+| test | semua | Recall@10 | +0,0077 | [−0,0000, +0,0159] | 28 / 9 |
+| test | semua | NDCG@10 | +0,0003 | [−0,0037, +0,0043] | 28 / 22 |
+| test | tanpa history | Recall@10 | +0,0062 | [−0,0034, +0,0163] | 11 / 4 |
+| test | tanpa history | NDCG@10 | +0,0002 | [−0,0049, +0,0045] | 11 / 9 |
+
+Bacaan:
+
+- Validation: popularitas terbaru jelas lebih baik dari E01 (Recall@10 3,5 kali lipat). Tapi N juga dipilih di validation, jadi angka ini optimis.
+- Test: Recall@10 naik dari 0,0284 ke 0,0362 dan arah kemenangannya konsisten (28 lawan 9 pembeli), tapi selang 95% menyentuh nol, dan NDCG@10 tidak berubah. Item populer terbaru masuk top-10, tapi tidak di posisi atas.
+- **A2 belum diubah statusnya** (tetap open): bukti di test belum jelas menurut aturan di atas.
+- **Keputusan 2026-12-17:** E05 menjadi acuan baru (menggantikan E03) untuk run berikutnya, karena tidak pernah lebih buruk dari E03 dan sedikit lebih baik untuk pembeli tanpa history. A2 tetap open. Kolom Decision di tabel Runs diisi pemilik proyek.
+- E05 hampir sama dengan E03 (Recall@10 0,2709 vs 0,2660). Kenaikannya hanya dari segmen tanpa history (0,0300 vs 0,0238), dan pembeli dengan history tidak turun (0,6167 vs 0,6137). Hipotesis E05 terpenuhi, tapi efeknya kecil.
+- Uji signifikansi memakai bootstrap berpasangan dengan numpy; sejak 2026-12-17 ini cara baku di `DESIGN.md` (Wilcoxon tidak dipakai, scipy tidak dipasang).
 
 ### E03-purchase
 

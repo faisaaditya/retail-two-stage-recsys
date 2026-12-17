@@ -11,6 +11,7 @@ sebelum waktu prediksi. Popularitas dihitung pemanggil dari jendela train lewat
   pembeli; sisa slot diisi E01. Tanpa history, atau item terbarunya tanpa kategori: sama dengan E01.
 - E03 `cart_echo`: item yang pernah addtocart di history (paling baru dulu), lalu item
   yang pernah dilihat (paling baru dulu); sisa slot diisi E01.
+- E04 ada di `recent.py` (popularitas bergulir); E05 = `cart_echo` dengan isian E04.
 """
 from __future__ import annotations
 
@@ -104,8 +105,12 @@ def category_popularity(popularity: Sequence[int], category_of: pd.Series) -> Re
     return recommend
 
 
-def cart_echo(popularity: Sequence[int]) -> Recommender:
-    """E03: item addtocart di history (paling baru dulu), lalu item view (paling baru dulu), lalu E01."""
+def cart_echo(popularity: Sequence[int], fill: Recommender | None = None) -> Recommender:
+    """E03: item addtocart di history (paling baru dulu), lalu item view (paling baru dulu), lalu isian.
+
+    Isian default = E01 (`popularity`). Bila `fill` diberikan (mis. E04), sisa slot diisi daftar
+    `fill` milik pembeli itu, lalu `popularity` bila masih kurang (E05).
+    """
     ranking = list(popularity)
 
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
@@ -113,7 +118,15 @@ def cart_echo(popularity: Sequence[int]) -> Recommender:
         etype = h["event"].astype(str)
         carts = h[etype == "addtocart"].groupby("visitorid", sort=False)["itemid"].agg(list)
         views = h[etype == "view"].groupby("visitorid", sort=False)["itemid"].agg(list)
-        lists = {v: _top_k((*carts.get(v, []), *views.get(v, [])), ranking, k) for v in requests["visitorid"]}
+        extra: dict[int, list[int]] = {}
+        if fill is not None:
+            # 2k item isian cukup: paling banyak k di antaranya sudah ada di daftar echo
+            f = fill(requests, history, 2 * k).sort_values(["visitorid", "rank"])
+            extra = f.groupby("visitorid")["itemid"].agg(list).to_dict()
+        lists = {
+            v: _top_k((*carts.get(v, []), *views.get(v, [])), [*extra.get(v, []), *ranking], k)
+            for v in requests["visitorid"]
+        }
         return _to_frame(lists)
 
     return recommend
