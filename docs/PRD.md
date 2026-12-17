@@ -1,0 +1,74 @@
+# PRD: two-stage product recommender
+
+Last updated: 2026-12-15. Values marked **to decide** are not chosen yet; fill them in before the work that depends on them starts.
+
+## Problem
+
+An online store wants to show each visitor the products they are most likely to **buy**, using what they viewed, added to cart and bought before. Most visitors are new (see `research.md`), so the system must work well without a purchase history.
+
+## Goals
+
+- Rank products a visitor buys in the next time window higher than simple baselines do.
+- Serve recommendations fast enough for a product page.
+- Show the work clearly: one evaluation pipeline, documented experiments, honest limits.
+
+## Non-goals
+
+- Paid cloud, Kubernetes, orchestration, full authentication (an API key is enough).
+- Sequential transformer models (covered by the SimDCL v2 project).
+- Rating prediction (RMSE); this is implicit feedback.
+
+## Metrics
+
+**Primary offline (decides which model wins):** Recall@10 and NDCG@10 on **purchases** in the test window, temporal split (train, 14 days validation, 14 days test). No random split, so nothing from the future leaks into training.
+
+**Secondary offline:** MAP@10, catalogue coverage, long-tail share, candidate recall@N (share of bought items inside the candidate list), and every metric per segment: returning vs new buyers, popular vs long-tail items.
+
+**System:** p95 latency of `/recommend` under 100 ms on the laptop, measured with the load test script.
+
+**Online (only if a public demo exists):** click-through on demo recommendations. Treat it as illustration, not proof; demo traffic is not real shoppers.
+
+## Constraints
+
+| Constraint | Value |
+|---|---|
+| Hardware | Laptop, CPU only, about 16 GB RAM, WSL Ubuntu |
+| Latency | p95 < 100 ms for `/recommend` (README) |
+| Memory of the serving process | **to decide** after the first ranker is trained |
+| Cold start | about 81% of test buyers have no prior history; must get useful results |
+| Data | RetailRocket only; item properties hashed except category |
+| Dependencies | minimal; each new one recorded in `docs/setup.md` |
+
+## Acceptance criteria
+
+| # | Criterion | Threshold |
+|---|---|---|
+| AC1 | Every model evaluated by the same harness, same split, same buyers | yes/no |
+| AC2 | Random recommender scores near zero (harness sanity check) | yes/no |
+| AC3 | Final ranker beats global popularity on Recall@10 and NDCG@10, test window, all buyers | beats; margin **to decide** |
+| AC4 | Final ranker beats the best single candidate source on NDCG@10 | paired Wilcoxon per user, p < **to decide** (0.05 is the usual choice) |
+| AC5 | Results reported separately for new and returning buyers | yes/no |
+| AC6 | Candidate recall@N reported (upper bound for the ranker) | N and minimum **to decide** |
+| AC7 | No leakage: all features use only events before the label cutoff, with a pytest that checks it | test passes |
+| AC8 | `/recommend` p95 latency | < 100 ms |
+| AC9 | `/recommend` never returns an error or an empty list for an unknown visitor (fallback in `flow.md`) | test passes |
+| AC10 | Results reproducible from config and seed | rerun gives same numbers for deterministic models |
+
+## Edge cases
+
+- New visitor with no history and no context.
+- New visitor with item context (viewing a product page).
+- Returning visitor whose history is only views.
+- Item in the request that was not in training data.
+- Item without a category.
+- Very heavy visitors (bot candidates) in training and at request time.
+- `k` larger than the number of candidates.
+
+## Open decisions
+
+| ID | Question | Why it matters |
+|---|---|---|
+| D1 | Does evaluation use the buyer's events inside the test window before the purchase (session context), or only train + validation history? | With history only, about 81% of buyers get popularity by definition. With session context, item-to-item methods can help them. Pick one before the harness is written (week 2) and keep it fixed |
+| D2 | Recall@K denominator: number of bought items, or min(K, bought items)? | Changes the absolute numbers; must be the same for all models |
+| D3 | Remove bots before evaluation too, or only from training? | Affects which buyers count in the test set |
+| D4 | Thresholds marked **to decide** above | Acceptance |
