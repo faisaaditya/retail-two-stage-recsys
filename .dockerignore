@@ -1,0 +1,8 @@
+# Konteks build hanya perlu requirements.txt, configs/, dan src/ (lihat Dockerfile).
+*
+!requirements.txt
+!configs/
+!src/
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/

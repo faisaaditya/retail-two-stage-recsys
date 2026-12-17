@@ -179,3 +179,27 @@ Sisa waktu sekarang tersebar di overhead pandas kecil-kecil (groupby, merge, joi
 Kenaikan memori sebelumnya tidak muncul lagi sesudah A + B. Dugaan (belum diselidiki): kenaikan itu berasal dari array sementara besar per request (pengurutan riwayat kategori dan `np.unique` atas jendela 7 hari) yang tertahan oleh allocator. Cache baru sendiri kecil: 4 x 4 array sepanjang jumlah item (sekitar 30 MB) ditambah 64 daftar.
 
 **Keputusan 2026-12-17:** opsi C dan D **ditunda**, karena E08 hanya opsional dan E07-first sudah memenuhi AC8. Antrean E08 pada 4 dan 8 request bersamaan tetap tercatat di atas.
+
+## Di dalam Docker Compose (eksploratif, 2026-12-17)
+
+Bukan bagian dari AC8, karena AC8 diukur dengan satu proses uvicorn langsung di WSL. Ini hanya pembanding.
+
+- **Setup:**
+  - container `docker compose up` (image `python:3.12-slim`, Python 3.12.16; numpy, pandas dan lightgbm sama versinya), Docker Engine 29.10.2 di WSL Ubuntu;
+  - klien `scripts/load_test.py` di WSL ke `localhost:8000`, mesin yang sama;
+  - kondisi AC8: 8 request bersamaan, 300 request sesudah 20 pemanasan, 50% visitor tanpa history.
+
+| Model | Seed | Request/s | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|
+| E07-first | 42 | 108.2 | 67.5 | 106.4 | 118.5 |
+| E07-first | 7 | 153.4 | 49.7 | 80.5 | 98.3 |
+| E07-first | 42 (ulang) | 146.8 | 52.3 | 76.7 | 116.7 |
+| E07-first | 7 (ulang) | 145.4 | 54.9 | 70.9 | 84.1 |
+| E07-first | 42 (ulang ke-2) | 147.4 | 51.6 | 80.3 | 104.3 |
+| rerank=true | 42 | 26.6 | 182.0 | 611.4 | 725.4 |
+| rerank=true | 7 | 24.7 | 233.7 | 706.1 | 793.4 |
+
+Hasilnya:
+
+- **E07-first:** di container p95 71–106 ms dalam lima run; satu dari lima di atas 100 ms, yaitu run pertama, segera sesudah startup. Di luar container p95 59–75 ms. Container sedikit lebih lambat dan lebih bervariasi; penyebabnya belum diselidiki.
+- **Memori container:** 1,22 GiB sesudah startup, 2,17 GiB sesudah run ini.

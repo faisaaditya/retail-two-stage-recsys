@@ -2,7 +2,7 @@
 
 Recommends the products a visitor is most likely to **buy** in their next visit, from views, add-to-carts and purchases of one online store. Built and evaluated like production work: a strict time-based split, one evaluation harness for every model, leakage tests, pre-registered experiments and paired bootstrap tests.
 
-> Status (2026-12-17): offline modelling done up to a LightGBM LambdaRank reranker, plus a static HTML demo of test buyers (`demo/index.html`) and a FastAPI `/recommend` endpoint. Docker and the latency test are not built yet. Full experiment log: [docs/experiments.md](docs/experiments.md).
+> Status (2026-12-17): offline modelling done up to a LightGBM LambdaRank reranker, plus a static HTML demo of test buyers (`demo/index.html`), a FastAPI `/recommend` endpoint with Docker Compose, and a load test (AC8 met for E07-first). Full experiment log: [docs/experiments.md](docs/experiments.md).
 
 ## Results at a glance
 
@@ -152,7 +152,15 @@ curl "localhost:8000/health"
 
 An unknown visitor gets rolling popularity, not an error. Response format: `docs/DESIGN.md`, API format.
 
-Latency (exploratory, AC8 conditions not decided yet; results in `docs/latency.md`):
+With Docker Compose (Docker Engine in WSL Ubuntu; data and model mounted read-only, not baked into the image):
+
+```bash
+docker compose up -d --build                   # image about 620 MB; healthy after about 20 s
+curl "localhost:8000/recommend?visitorid=2656&k=5"
+docker compose down
+```
+
+Latency (AC8 met for E07-first; results in `docs/latency.md`):
 
 ```bash
 python scripts/load_test.py --requests 300 --concurrency 1 4 8   # needs the API running
@@ -196,7 +204,7 @@ docs/                     research, PRD, design, experiment log, setup notes
 **Next steps:**
 - Better candidates for buyers without history.
 - Item-kNN / ALS candidate sources.
-- Docker Compose and a load test for the p95 < 100 ms target (AC8). The FastAPI endpoint exists; after caching the 7-day item statistics and sorting the category history once, one E08 request takes about 40 ms (was about 0.2 s) and E07-first about 3 ms; under concurrency the single process still queues (`docs/latency.md`).
+- Faster E08 reranking under concurrent load (options C and D in `docs/latency.md`, deferred). The FastAPI endpoint, Docker Compose and the AC8 load test exist; after caching the 7-day item statistics and sorting the category history once, one E08 request takes about 40 ms (was about 0.2 s) and E07-first about 3 ms; under concurrency the single process still queues (`docs/latency.md`).
 - An interactive demo or API front end. A static demo page already exists: `demo/index.html`.
 
 ## Project docs

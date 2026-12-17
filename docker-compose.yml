@@ -1,0 +1,23 @@
+# API /recommend dalam container (langkah 2 serving, 2026-12-17; docs/setup.md, "Docker Compose").
+#   docker compose up -d --build      lalu: curl localhost:8000/health
+#   docker compose down
+# Data dan model di-mount read-only, tidak ada di image:
+#   ./data/raw    -> /app/data/raw     (4 CSV RetailRocket, scripts/download_data.py)
+#   ./data/models -> /app/data/models  (e08_lgbm.txt dari scripts/make_demo.py; tanpa file ini rerank=true -> 503)
+# Memori: sekitar 1,3 GB sesudah startup dengan data penuh (diukur 2026-12-17, docs/latency.md). Tanpa batas memori.
+services:
+  api:
+    build: .
+    image: retail-recsys-api:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - ./data/models:/app/data/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s  # startup sekitar 19 s di laptop; cadangan untuk mesin lebih lambat
+    restart: unless-stopped
