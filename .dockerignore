@@ -1,4 +1,4 @@
-# Konteks build hanya perlu requirements.txt, configs/, dan src/ (lihat Dockerfile).
+# The build context needs only requirements.txt, configs/ and src/ (see Dockerfile).
 *
 !requirements.txt
 !configs/

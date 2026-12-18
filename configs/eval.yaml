@@ -1,12 +1,12 @@
-# Aturan harness evaluasi (docs/DESIGN.md, Evaluation standard; cek data di docs/session-gap.md)
-# Dibaca oleh src/recsys/evaluation/harness.py (format key: value sederhana, tanpa library YAML)
-# session_gap_minutes: sesi baru dimulai bila jeda antar event satu visitor lebih dari angka ini.
+# Evaluation harness rules (docs/DESIGN.md, Evaluation standard; data check in docs/session-gap.md)
+# Read by src/recsys/evaluation/harness.py (simple key: value format, no YAML library)
+# session_gap_minutes: a new session starts when the gap between one visitor's events exceeds this.
 session_gap_minutes: 30
-# Metrik tambahan (diputuskan 2026-12-17, docs/DESIGN.md "Also reported"):
-# long_tail_head_percent: item head = item terpopuler (pembeli unik di train bersih) yang mencakup persen ini dari pembelian train.
+# Extra metrics (docs/DESIGN.md "Also reported"):
+# long_tail_head_percent: head items = the most popular items (unique buyers in clean train) that cover this percent of train purchases.
 long_tail_head_percent: 50
-# candidate_n: panjang daftar untuk candidate recall@N (AC6 di docs/PRD.md).
+# candidate_n: list length for candidate recall@N (AC6 in docs/PRD.md).
 candidate_n: 200
-# Uji signifikansi bootstrap berpasangan per pembeli (diputuskan 2026-12-17, docs/DESIGN.md "Significance").
+# Paired bootstrap significance test per buyer (docs/DESIGN.md "Significance").
 bootstrap_samples: 5000
 bootstrap_seed: 42

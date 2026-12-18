@@ -42,12 +42,20 @@ def sparsity(df: pd.DataFrame) -> tuple[int, float]:
     return pairs, 1 - pairs / cells if cells else float("nan")
 
 
+def _display_path(path: Path) -> str:
+    """Path relative to the repo root when possible, so reports do not leak local home folders."""
+    try:
+        return str(Path(path).resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def report(raw_dir: Path, val_days: int, test_days: int, skip_properties: bool) -> str:
     t0 = time.time()
     ev = load_events(raw_dir)
     etype = ev["event"].astype(str)
     out = ["# Data check: RetailRocket", ""]
-    out.append(f"Generated {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC from `{raw_dir}`.")
+    out.append(f"Generated {pd.Timestamp.now(tz='UTC'):%Y-%m-%d %H:%M} UTC from `{_display_path(raw_dir)}`.")
     out.append("")
 
     # --- overview

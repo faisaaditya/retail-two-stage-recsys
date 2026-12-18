@@ -1,5 +1,5 @@
-# Popularitas bergulir E04/E05 (uji A2, docs/experiments.md)
-# Dibaca oleh scripts/run_recent_popularity.py (format key: value sederhana, tanpa library YAML)
-# recent_days: jendela popularitas dalam hari sebelum pred_ts; 0 = tanpa batas.
-# Dipilih 2026-12-17 di validation dari grid 1, 3, 7, 14, 30, tanpa batas (Recall@10 tertinggi).
+# Rolling popularity E04/E05 (test A2, docs/experiments.md)
+# Read by scripts/run_recent_popularity.py (simple key: value format, no YAML library)
+# recent_days: popularity window in days before pred_ts; 0 = unlimited.
+# Chosen on validation from the grid 1, 3, 7, 14, 30, unlimited (highest Recall@10).
 recent_days: 7

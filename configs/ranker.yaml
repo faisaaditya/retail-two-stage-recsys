@@ -1,20 +1,20 @@
-# Ranker E08: LightGBM LambdaRank (keputusan R1 sampai R5, 2026-12-17; docs/DESIGN.md, Rancangan ranker).
-# Dibaca oleh scripts/run_ranker.py lewat recsys.config.read_simple_yaml.
-# Jendela label di akhir train, panjang 14 hari (R1-b). Jumlah jendela belum diputuskan:
-# di validation dihitung berdampingan untuk 2, 4, dan 6 (WINDOW_GRID di scripts/run_ranker.py);
-# n_windows dipakai untuk test dan untuk tabel pentingnya fitur.
+# E08 ranker: LightGBM LambdaRank (decisions R1 to R5; docs/DESIGN.md, ranker design).
+# Read by scripts/run_ranker.py through recsys.config.read_simple_yaml.
+# Label windows at the end of train, 14 days each (R1-b). The number of windows is compared
+# side by side on validation for 2, 4 and 6 (WINDOW_GRID in scripts/run_ranker.py);
+# n_windows is used for test and for the feature importance table.
 window_days: 14
 n_windows: 4
-# Hiperparameter: nilai awal putaran pertama 0.05 / 31 / 50. n_windows, learning_rate, min_data_in_leaf, dan
-# test_boost_round dipilih 2026-12-17 di validation (putaran kedua, grid 3 x 2 x 2, NDCG@10 semua pembeli tertinggi).
-# Deterministik, jadi satu seed cukup.
+# Hyperparameters: first-round starting values 0.05 / 31 / 50. n_windows, learning_rate, min_data_in_leaf and
+# test_boost_round were chosen on validation (second round, 3 x 2 x 2 grid, highest NDCG@10 over all buyers).
+# Deterministic, so one seed is enough.
 learning_rate: 0.02
 num_leaves: 31
 min_data_in_leaf: 50
 max_boost_round: 1000
 early_stopping_rounds: 50
 seed: 42
-# Putaran kedua (2026-12-17): ranker hanya untuk pembeli dengan history (1 = ya); tanpa history = urutan E07-first.
+# Second round: ranker only for buyers with history (1 = yes); buyers without history keep the E07-first order.
 history_only: 1
-# Jumlah ronde untuk test = iterasi terbaik di validation untuk kombinasi terpilih.
+# Rounds for test = best validation iteration for the chosen combination.
 test_boost_round: 388
