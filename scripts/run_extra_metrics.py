@@ -1,12 +1,12 @@
-"""Metrik tambahan untuk E00 sampai E05 di jendela test (docs/experiments.md, DESIGN.md).
+"""Extra metrics for E00 to E05 on the test window (docs/experiments.md, DESIGN.md).
 
-- MAP@10 per segmen (di samping Recall@10 dan NDCG@10).
-- Coverage@10 atas dua katalog (diputuskan 2026-12-17): utama = item dengan event di train
-  bersih; pembanding = item yang dibeli di train bersih.
-- Long-tail share@10 (APLT): item head = item terpopuler (pembeli unik di train bersih, sama
-  dengan E01) yang mencakup `long_tail_head_percent` (configs/eval.yaml) dari pembelian train.
-- Candidate recall@N dengan N = `candidate_n` (configs/eval.yaml); recall@N per pembeli, definisi D2.
-Pengaturan data sama dengan scripts/run_baselines.py dan run_recent_popularity.py.
+- MAP@10 per segment (next to Recall@10 and NDCG@10).
+- Coverage@10 over two catalogues (decided 2026-12-17): main = items with events in clean
+  train; comparison = items bought in clean train.
+- Long-tail share@10 (APLT): head items = the most popular items (unique buyers in clean train, the same
+  as E01) that cover `long_tail_head_percent` (configs/eval.yaml) of train purchases.
+- Candidate recall@N with N = `candidate_n` (configs/eval.yaml); recall@N per buyer, definition D2.
+Data settings are the same as scripts/run_baselines.py and run_recent_popularity.py.
 """
 from __future__ import annotations
 
@@ -75,14 +75,14 @@ def main() -> None:
 
     tx = ctrain[ctrain["event"].astype(str) == "transaction"]
     buyers_per_item = tx.groupby("itemid")["visitorid"].nunique()
-    catalogues = {"item train": set(static), "item dibeli di train": set(buyers_per_item.index)}
+    catalogues = {"train items": set(static), "items bought in train": set(buyers_per_item.index)}
     head_percent = load_long_tail_head_percent()
     head = head_items(buyers_per_item, head_percent / 100)
     candidate_n = load_candidate_n()
 
-    print(f"Katalog: item train {len(catalogues['item train']):,} (utama), "
-          f"item dibeli di train {len(catalogues['item dibeli di train']):,} (pembanding).")
-    print(f"Item head: {head_percent}% pembelian train = {len(head):,} item. Candidate recall: N = {candidate_n}.\n")
+    print(f"Catalogues: train items {len(catalogues['train items']):,} (main), "
+          f"items bought in train {len(catalogues['items bought in train']):,} (comparison).")
+    print(f"Head items: {head_percent}% of train purchases = {len(head):,} items. Candidate recall: N = {candidate_n}.\n")
 
     acc_rows, cat_rows, cand_rows = [], [], []
     for name, model in models.items():
@@ -100,19 +100,19 @@ def main() -> None:
         for seg in MAIN_SEGMENTS:
             cand_rows.append(f"| {name} | {seg} | {fmt(s_n.loc[seg, f'recall@{candidate_n}'])} |")
 
-    print("### Akurasi per segmen (K = 10)\n")
-    print("| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |\n|---|---|---|---|---|---|")
+    print("### Accuracy per segment (K = 10)\n")
+    print("| Run | Segment | Buyers | Recall@10 | NDCG@10 | MAP@10 |\n|---|---|---|---|---|---|")
     print("\n".join(acc_rows))
-    print("\n### Coverage@10 dan long-tail share@10\n")
-    print("| Run | Segmen | Item unik | Coverage: item train (utama) | Coverage: item dibeli di train | "
+    print("\n### Coverage@10 and long-tail share@10\n")
+    print("| Run | Segment | Unique items | Coverage: train items (main) | Coverage: items bought in train | "
           f"Long-tail (head {head_percent}%) |")
     print("|---|---|---|---|---|---|")
     print("\n".join(cat_rows))
     print("\n### Candidate recall@N\n")
-    print(f"| Run | Segmen | Candidate recall@{candidate_n} |")
+    print(f"| Run | Segment | Candidate recall@{candidate_n} |")
     print("|---|---|---|")
     print("\n".join(cand_rows))
-    print(f"\n_Selesai dalam {time.time() - t0:.0f} s._")
+    print(f"\n_Finished in {time.time() - t0:.0f} s._")
 
 
 if __name__ == "__main__":

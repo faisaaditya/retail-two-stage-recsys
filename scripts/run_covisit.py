@@ -1,12 +1,12 @@
-"""E06 dan E07: kandidat co-visitation (docs/experiments.md).
+"""E06 and E07: co-visitation candidates (docs/experiments.md).
 
-  python scripts/run_covisit.py val    grid E06 di validation, cetak parameter terpilih; E07 dua cara gabung
-  python scripts/run_covisit.py test   E05, E06, E07 (dua cara gabung) di test dengan configs/covisit.yaml
+  python scripts/run_covisit.py val    E06 grid on validation, print the chosen parameters; E07 with two merge modes
+  python scripts/run_covisit.py test   E05, E06, E07 (two merge modes) on test with configs/covisit.yaml
 
-  --mlflow   catat run ke MLflow (recsys.tracking; butuh requirements-mlflow.txt dan server MLflow)
+  --mlflow   log the run to MLflow (recsys.tracking; needs requirements-mlflow.txt and an MLflow server)
 
-Tabel co-visitation dari event sebelum jendela evaluasi: validation = train bersih,
-test = train bersih + val bersih. Isian = E04 (popularitas bergulir, configs/popularity.yaml).
+Co-visitation table from events before the evaluation window: validation = clean train,
+test = clean train + clean val. Fill = E04 (rolling popularity, configs/popularity.yaml).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def load_covisit_config() -> dict[str, int]:
             "n_seeds", "top_m", "max_session_items"]
     missing = [k for k in keys if k not in cfg]
     if missing:
-        raise KeyError(f"configs/covisit.yaml tidak punya {missing}")
+        raise KeyError(f"configs/covisit.yaml is missing {missing}")
     return cfg
 
 
@@ -55,7 +55,7 @@ def intent_weights(cfg: dict[str, int]) -> dict[str, float]:
 
 
 def run(models: dict, window, history, prior, candidate_n: int) -> dict[str, tuple]:
-    """nama -> (per_buyer K, ringkasan K, per_buyer N, ringkasan N)."""
+    """name -> (per_buyer K, summary K, per_buyer N, summary N)."""
     out = {}
     for name, model in models.items():
         pb, s = evaluate(model, window, history, prior, k=K)
@@ -65,7 +65,7 @@ def run(models: dict, window, history, prior, candidate_n: int) -> dict[str, tup
 
 
 def print_results(results: dict, candidate_n: int) -> None:
-    print(f"| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 | Candidate recall@{candidate_n} |")
+    print(f"| Run | Segment | Buyers | Recall@10 | NDCG@10 | MAP@10 | Candidate recall@{candidate_n} |")
     print("|---|---|---|---|---|---|---|")
     for name, (_, s, _, s_n) in results.items():
         for seg in SEGMENTS:
@@ -75,8 +75,8 @@ def print_results(results: dict, candidate_n: int) -> None:
 
 
 def print_bootstrap(results: dict, reference: str, candidate_n: int) -> None:
-    print(f"\nSelisih berpasangan terhadap {reference} (bootstrap, selang 95%):\n")
-    print("| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |")
+    print(f"\nPaired difference against {reference} (bootstrap, 95% interval):\n")
+    print("| Run | Segment | Metric | Difference | 95% interval | Wins / losses |")
     print("|---|---|---|---|---|---|")
     ref = results[reference]
     for name, res in results.items():
@@ -97,14 +97,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["val", "test"])
     ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
-    ap.add_argument("--mlflow", action="store_true", help="catat run ke MLflow (MLFLOW_TRACKING_URI)")
+    ap.add_argument("--mlflow", action="store_true", help="log the run to MLflow (MLFLOW_TRACKING_URI)")
     args = ap.parse_args()
     with tracker(args.mlflow, f"run_covisit {args.step}", {"script": "run_covisit.py", "step": args.step}) as t:
         run_step(args, t)
 
 
 def log_results(t: NullTracker, results: dict, candidate_n: int) -> None:
-    """Satu run anak MLflow per model: metrik K = 10 dan candidate recall@N per segmen."""
+    """One MLflow child run per model: K = 10 metrics and candidate recall@N per segment."""
     for name, (_, s, _, s_n) in results.items():
         with t.child(name):
             t.log_metrics({**summary_metrics(s), **summary_metrics(s_n, [f"recall@{candidate_n}"])})
@@ -130,13 +130,13 @@ def run_step(args, t: NullTracker) -> None:
     fixed = dict(gap_minutes=gap, max_session_items=cc["max_session_items"], top_m=cc["top_m"])
 
     if args.step == "val":
-        print("Grid E06 di validation:\n")
+        print("E06 grid on validation:\n")
         grid = {}
         for cosine in (0, 1):
             for intent in (0, 1):
                 w = intent_weights(cc) if intent else UNIFORM
                 tab = build_covisitation(fit, weights=w, normalize=bool(cosine), **fixed)
-                name = f"E06 ({'cosine' if cosine else 'mentah'}, {'intent' if intent else 'seragam'})"
+                name = f"E06 ({'cosine' if cosine else 'raw'}, {'intent' if intent else 'uniform'})"
                 res = run({name: covisit_model(tab, cc["n_seeds"], "none", fill, static)}, window, history, prior,
                           candidate_n)
                 grid[(cosine, intent)] = (res[name][3].loc["semua", f"recall@{candidate_n}"],
@@ -144,8 +144,8 @@ def run_step(args, t: NullTracker) -> None:
                 print_results(res, candidate_n)
                 print()
         best = max(grid, key=lambda g: grid[g][:2])
-        print(f"Terpilih (candidate recall@{candidate_n} semua, seri -> Recall@10): {grid[best][2]}")
-        print(f"Tulis ke configs/covisit.yaml: cosine: {best[0]}, intent_weights: {best[1]}\n")
+        print(f"Chosen (candidate recall@{candidate_n} all, ties -> Recall@10): {grid[best][2]}")
+        print(f"Write to configs/covisit.yaml: cosine: {best[0]}, intent_weights: {best[1]}\n")
         tab = grid[best][3]
     else:
         w = intent_weights(cc) if cc["intent_weights"] else UNIFORM
@@ -157,12 +157,12 @@ def run_step(args, t: NullTracker) -> None:
         "E07-first": covisit_model(tab, cc["n_seeds"], "first", fill, static),
         "E07-interleave": covisit_model(tab, cc["n_seeds"], "interleave", fill, static),
     }
-    print(f"E05 sampai E07 di {args.step} (tabel co-visitation: {len(tab):,} item punya tetangga):\n")
+    print(f"E05 to E07 on {args.step} (co-visitation table: {len(tab):,} items have neighbours):\n")
     results = run(models, window, history, prior, candidate_n)
     print_results(results, candidate_n)
     print_bootstrap(results, "E05", candidate_n)
     log_results(t, results, candidate_n)
-    print(f"\n_Selesai dalam {time.time() - t0:.0f} s._")
+    print(f"\n_Finished in {time.time() - t0:.0f} s._")
 
 
 if __name__ == "__main__":

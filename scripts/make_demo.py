@@ -1,11 +1,11 @@
-"""Demo HTML statis (demo/index.html): pembeli test, history, dan top-10 E07-first vs E08.
+"""Static HTML demo (demo/index.html): test buyers, their history, and the top-10 of E07-first vs E08.
 
-  python scripts/make_demo.py            # sekitar 10 menit bila model E08 belum tersimpan
+  python scripts/make_demo.py            # about 10 minutes if the E08 model is not saved yet
 
-Pengaturan data, kandidat, dan ranker sama dengan `python scripts/run_ranker.py test`
-(configs/ranker.yaml). Model E08 disimpan di data/models/e08_lgbm.txt (tidak di-commit) dan
-dipakai ulang pada run berikutnya. Pembeli dipilih dengan seed tetap dari beberapa kelompok
-(recsys.report.GROUPS), termasuk contoh yang gagal.
+Data, candidate and ranker settings are the same as `python scripts/run_ranker.py test`
+(configs/ranker.yaml). The E08 model is saved in data/models/e08_lgbm.txt (not committed) and
+reused on later runs. Buyers are chosen with a fixed seed from several groups
+(recsys.report.GROUPS), failed examples included.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def main() -> None:
                      "e07_recall": recall_at_k(a, rel, K), "e08_recall": recall_at_k(b, rel, K)})
     per_buyer = pd.DataFrame(rows)
     m = per_buyer[["e07_recall", "e08_recall", "e07_ndcg", "e08_ndcg"]].mean()
-    print(f"Cek (harus sama dengan experiments.md, E08 test): Recall@10 E07-first {m['e07_recall']:.4f}, "
+    print(f"Check (must match experiments.md, E08 test): Recall@10 E07-first {m['e07_recall']:.4f}, "
           f"E08 {m['e08_recall']:.4f}; NDCG@10 E07-first {m['e07_ndcg']:.4f}, E08 {m['e08_ndcg']:.4f}")
     n_hist = int(per_buyer["has_history"].sum())
     headline = [
@@ -110,7 +110,7 @@ def main() -> None:
                        summary_rows(per_buyer, shown), headline, MODELS, FOOTER.format(seed=args.seed))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(html, encoding="utf-8")
-    print(f"{len(cases)} pembeli -> {args.out} ({args.out.stat().st_size / 1024:.1f} KB, {time.time() - t0:.0f} s)")
+    print(f"{len(cases)} buyers -> {args.out} ({args.out.stat().st_size / 1024:.1f} KB, {time.time() - t0:.0f} s)")
 
 
 if __name__ == "__main__":

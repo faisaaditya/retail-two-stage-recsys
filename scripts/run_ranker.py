@@ -1,17 +1,17 @@
-"""E08: ranker LightGBM LambdaRank di atas kandidat E07-first (docs/experiments.md, docs/DESIGN.md).
+"""E08: LightGBM LambdaRank ranker on top of E07-first candidates (docs/experiments.md, docs/DESIGN.md).
 
-  python scripts/run_ranker.py val    putaran pertama: latih di jendela label train (2, 4, 6 jendela), banding di validation
-  python scripts/run_ranker.py val2   putaran kedua: ranker hanya untuk pembeli dengan history, grid
-                                      learning rate x minimal baris per daun x jumlah jendela; pilih menurut
-                                      NDCG@10 semua pembeli (seri: Recall@10)
-  python scripts/run_ranker.py test   latih ulang dengan jendela val ikut sebagai jendela label; test sekali
+  python scripts/run_ranker.py val    first round: train on train label windows (2, 4, 6 windows), compare on validation
+  python scripts/run_ranker.py val2   second round: ranker only for buyers with history, grid of
+                                      learning rate x minimum rows per leaf x number of windows; choose by
+                                      NDCG@10 over all buyers (ties: Recall@10)
+  python scripts/run_ranker.py test   retrain with the val window added as a label window; test once
 
-  --mlflow   catat run ke MLflow (recsys.tracking); di langkah test model E08 ikut disimpan sebagai artefak
+  --mlflow   log the run to MLflow (recsys.tracking); in the test step the E08 model is saved as an artefact too
 
-Jendela label (R1-b): jendela 14 hari berurutan mundur dari awal validation. Untuk tiap jendela,
-tabel co-visitation dan popularitas statis dibangun dari train bersih sebelum jendela, dan fitur
-hanya memakai event sebelum pred_ts (features/build.py). Validation dan test memakai pengaturan
-yang sama dengan E07 (scripts/run_covisit.py).
+Label windows (R1-b): consecutive 14-day windows going back from the start of validation. For each window,
+the co-visitation table and static popularity are built from clean train before the window, and the features
+use only events before pred_ts (features/build.py). Validation and test use the same settings
+as E07 (scripts/run_covisit.py).
 """
 from __future__ import annotations
 
@@ -47,13 +47,13 @@ from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 
 DAY_MS = 86_400_000
 K = 10
-WINDOW_GRID = (2, 4, 6)  # jumlah jendela label yang dihitung berdampingan di validation
-LR_GRID = (0.05, 0.02)  # putaran kedua (experiments.md, E08)
+WINDOW_GRID = (2, 4, 6)  # numbers of label windows compared side by side on validation
+LR_GRID = (0.05, 0.02)  # second round (experiments.md, E08)
 MIN_DATA_GRID = (50, 200)
 
 
 class Setup:
-    """Data bersama untuk semua jendela."""
+    """Data shared by all windows."""
 
     def __init__(self, raw_dir: Path):
         ev = load_events(raw_dir)
@@ -83,7 +83,7 @@ class Setup:
         return add_labels(feats, targets), targets
 
     def train_window(self, j: int, window_days: int, history_only: bool = False) -> pd.DataFrame:
-        """Jendela label ke-j (1 = tepat sebelum validation), hanya grup dengan positif."""
+        """Label window j (1 = right before validation), only groups with a positive."""
         we = self.val_start - (j - 1) * window_days * DAY_MS
         ws = we - window_days * DAY_MS
         ts = self.ctrain["timestamp"]
@@ -91,8 +91,8 @@ class Setup:
         ctx = self.context(visible, fit, item_popularity(fit))
         lab, targets = self.labelled(window, visible, ctx)
         kept = keep_groups_with_positive(lab, history_only)
-        print(f"  jendela {j}: {pd.Timestamp(ws, unit='ms').date()} s.d. {pd.Timestamp(we, unit='ms').date()}, "
-              f"{len(targets):,} pembeli, {kept.groupby('visitorid').ngroups:,} dengan positif, {len(kept):,} baris")
+        print(f"  window {j}: {pd.Timestamp(ws, unit='ms').date()} to {pd.Timestamp(we, unit='ms').date()}, "
+              f"{len(targets):,} buyers, {kept.groupby('visitorid').ngroups:,} with a positive, {len(kept):,} rows")
         return kept
 
     def eval_setup(self, step: str) -> dict:
@@ -106,12 +106,12 @@ class Setup:
 
 
 def final_booster(s: Setup, rc: dict):
-    """Ranker E08 untuk test: jendela val + n_windows jendela train, test_boost_round ronde (configs/ranker.yaml)."""
+    """E08 ranker for test: the val window + n_windows train windows, test_boost_round rounds (configs/ranker.yaml)."""
     rounds = int(rc["test_boost_round"])
     if rounds < 1:
-        raise SystemExit("test_boost_round di configs/ranker.yaml belum diisi (iterasi terbaik di validation)")
+        raise SystemExit("test_boost_round in configs/ranker.yaml is not set yet (best iteration on validation)")
     nw = int(rc["n_windows"])
-    print(f"Jendela label: val + {nw} jendela train, {rounds} ronde:")
+    print(f"Label windows: val + {nw} train windows, {rounds} rounds:")
     vs = s.eval_setup("val")
     val_lab, _ = s.labelled(vs["window"], vs["visible"], vs["ctx"])
     ho = bool(rc["history_only"])
@@ -121,15 +121,15 @@ def final_booster(s: Setup, rc: dict):
 
 
 def report(results: dict, reference: str) -> None:
-    print("| Run | Segmen | Pembeli | Recall@10 | NDCG@10 | MAP@10 |")
+    print("| Run | Segment | Buyers | Recall@10 | NDCG@10 | MAP@10 |")
     print("|---|---|---|---|---|---|")
     for name, (_, s) in results.items():
         for seg in SEGMENTS:
             r = s.loc[seg]
             print(f"| {name} | {seg} | {int(r['pembeli']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} | "
                   f"{fmt(r['map@10'])} |")
-    print(f"\nSelisih berpasangan terhadap {reference} (bootstrap, selang 95%):\n")
-    print("| Run | Segmen | Metrik | Selisih | Selang 95% | Menang / kalah |")
+    print(f"\nPaired difference against {reference} (bootstrap, 95% interval):\n")
+    print("| Run | Segment | Metric | Difference | 95% interval | Wins / losses |")
     print("|---|---|---|---|---|---|")
     ref = results[reference][0].set_index("visitorid")
     for name, (pb, _) in results.items():
@@ -147,7 +147,7 @@ def report(results: dict, reference: str) -> None:
 def importance(booster) -> None:
     gain = pd.Series(booster.feature_importance("gain"), index=FEATURES)
     gain = (gain / gain.sum()).sort_values(ascending=False)
-    print("\n| Fitur | Porsi gain |\n|---|---|")
+    print("\n| Feature | Gain share |\n|---|---|")
     for f, g in gain.items():
         print(f"| {f} | {fmt(g)} |")
 
@@ -156,15 +156,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["val", "val2", "test"])
     ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
-    ap.add_argument("--mlflow", action="store_true", help="catat run ke MLflow (MLFLOW_TRACKING_URI)")
+    ap.add_argument("--mlflow", action="store_true", help="log the run to MLflow (MLFLOW_TRACKING_URI)")
     args = ap.parse_args()
     with tracker(args.mlflow, f"run_ranker {args.step}", {"script": "run_ranker.py", "step": args.step}) as t:
         run_step(args, t)
 
 
 def log_results(t: NullTracker, results: dict, booster=None) -> None:
-    """Satu run anak MLflow per model: metrik K = 10 per segmen. Bila `booster` diberikan (langkah test),
-    model E08 disimpan di run anak E08 sebagai artefak `model/e08_booster.txt` (format teks LightGBM)."""
+    """One MLflow child run per model: K = 10 metrics per segment. When `booster` is given (test step),
+    the E08 model is saved in the E08 child run as the artefact `model/e08_booster.txt` (LightGBM text format)."""
     for name, (_, s) in results.items():
         with t.child(name):
             t.log_metrics(summary_metrics(s))
@@ -183,33 +183,33 @@ def run_step(args, t: NullTracker) -> None:
     ev = s.eval_setup("test" if args.step == "test" else "val")
     ctx = ev["ctx"]
 
-    print(f"Fitur {args.step}:")
+    print(f"Features {args.step}:")
     lab, targets = s.labelled(ev["window"], ev["visible"], ctx)
-    print(f"  {len(targets):,} pembeli, {len(lab):,} baris ({time.time() - t0:.0f} s)")
+    print(f"  {len(targets):,} buyers, {len(lab):,} rows ({time.time() - t0:.0f} s)")
     e07 = evaluate(e07_first_model(ctx), ev["window"], ev["visible"], ev["prior"], k=K)
     results = {"E07-first": e07}
 
     if args.step == "val":
         grid = list(WINDOW_GRID)
-        print("Jendela label train:")
+        print("Train label windows:")
         windows = [s.train_window(j, int(rc["window_days"])) for j in range(1, max(grid) + 1)]
         valid = [keep_groups_with_positive(lab)]
         boosters = {}
         for nw in grid:
             b = train_ranker(windows[:nw], params, int(rc["max_boost_round"]), valid, int(rc["early_stopping_rounds"]))
-            name = f"E08 ({nw} jendela)"
+            name = f"E08 ({nw} windows)"
             boosters[name] = b
             results[name] = evaluate(ranker_model(b, ctx, s.n, lab), ev["window"], ev["visible"], ev["prior"], k=K)
-            print(f"  {name}: iterasi terbaik {b.best_iteration}, NDCG@10 grup berpositif "
+            print(f"  {name}: best iteration {b.best_iteration}, NDCG@10 on groups with a positive "
                   f"{b.best_score['val']['ndcg@10']:.4f}")
         print()
         report(results, "E07-first")
-        main_name = f"E08 ({int(rc['n_windows'])} jendela)"
+        main_name = f"E08 ({int(rc['n_windows'])} windows)"
         if main_name in boosters:
-            print(f"\nPentingnya fitur, {main_name}:")
+            print(f"\nFeature importance, {main_name}:")
             importance(boosters[main_name])
     elif args.step == "val2":
-        print("Jendela label train (hanya grup dengan history):")
+        print("Train label windows (only groups with history):")
         windows = [s.train_window(j, int(rc["window_days"]), True) for j in range(1, max(WINDOW_GRID) + 1)]
         valid = [keep_groups_with_positive(lab, True)]
         rows, runs = [], {}
@@ -225,8 +225,8 @@ def run_step(args, t: NullTracker) -> None:
                     sm = res[1]
                     rows.append((key, sm.loc["semua", "ndcg@10"], sm.loc["semua", "recall@10"],
                                  sm.loc["dengan history", "recall@10"], b.best_iteration))
-        print("\n| Jendela | Learning rate | Min. baris per daun | Iterasi terbaik | NDCG@10 semua | Recall@10 semua "
-              "| Recall@10 dengan history |\n|---|---|---|---|---|---|---|")
+        print("\n| Windows | Learning rate | Min. rows per leaf | Best iteration | NDCG@10 all | Recall@10 all "
+              "| Recall@10 with history |\n|---|---|---|---|---|---|---|")
         e = e07[1]
         print(f"| E07-first | | | | {fmt(e.loc['semua', 'ndcg@10'])} | {fmt(e.loc['semua', 'recall@10'])} | "
               f"{fmt(e.loc['dengan history', 'recall@10'])} |")
@@ -234,14 +234,14 @@ def run_step(args, t: NullTracker) -> None:
             print(f"| {nw} | {fmt(lr)} | {md} | {it} | {fmt(nd)} | {fmt(rc10)} | {fmt(rh)} |")
         best = max(rows, key=lambda r: (r[1], r[2]))
         (nw, lr, md), it = best[0], best[4]
-        print(f"\nTerpilih (NDCG@10 semua, seri -> Recall@10): {nw} jendela, learning rate {lr}, "
-              f"min. baris per daun {md}, iterasi terbaik {it}")
-        print(f"Tulis ke configs/ranker.yaml: n_windows: {nw}, learning_rate: {lr}, min_data_in_leaf: {md}, "
+        print(f"\nChosen (NDCG@10 all, ties -> Recall@10): {nw} windows, learning rate {lr}, "
+              f"min. rows per leaf {md}, best iteration {it}")
+        print(f"Write to configs/ranker.yaml: n_windows: {nw}, learning_rate: {lr}, min_data_in_leaf: {md}, "
               f"test_boost_round: {it}\n")
-        name = f"E08b ({nw} jendela, lr {lr}, min {md})"
+        name = f"E08b ({nw} windows, lr {lr}, min {md})"
         results[name] = runs[best[0]][1]
         report(results, "E07-first")
-        print(f"\nPentingnya fitur, {name}:")
+        print(f"\nFeature importance, {name}:")
         importance(runs[best[0]][0])
     else:
         b = final_booster(s, rc)
@@ -252,7 +252,7 @@ def run_step(args, t: NullTracker) -> None:
         report(results, "E07-first")
         importance(b)
     log_results(t, results, b if args.step == "test" else None)
-    print(f"\n_Selesai dalam {time.time() - t0:.0f} s._")
+    print(f"\n_Finished in {time.time() - t0:.0f} s._")
 
 
 if __name__ == "__main__":

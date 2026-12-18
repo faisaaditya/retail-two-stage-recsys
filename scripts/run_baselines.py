@@ -1,13 +1,13 @@
-"""Jalankan baseline E00 sampai E03 (dan pembanding E03-purchase) lewat harness evaluasi.
+"""Run baselines E00 to E03 (and the E03-purchase comparison) through the evaluation harness.
 
-Popularitas dihitung dari jendela train yang sudah dibersihkan (D3). Setiap baseline
-dievaluasi di validation dan test dengan cutoff awal sesi pembelian; E03-purchase
-memakai cutoff di waktu pembelian pertama dan hanya pembanding.
+Popularity is computed from the cleaned train window (D3). Every baseline
+is evaluated on validation and test with the cutoff at the start of the purchase session; E03-purchase
+uses the cutoff at the time of the first purchase and is only a comparison.
 
-  validation: history = train bersih + val bersih,        prior = train mentah
-  test:       history = train bersih + val bersih + test, prior = train + val mentah
+  validation: history = clean train + clean val,        prior = raw train
+  test:       history = clean train + clean val + test, prior = raw train + val
 
-Hasil dicetak sebagai Markdown (salin ke docs/experiments.md). MLflow belum dipakai.
+Results are printed as Markdown (copy into docs/experiments.md). MLflow is not used here.
 """
 from __future__ import annotations
 
@@ -34,15 +34,15 @@ from recsys.data.load import load_category_map, load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.harness import evaluate, history_before, make_targets  # noqa: E402
 
-SEED = 42  # E00, seed pertama di DESIGN.md
+SEED = 42  # E00, first seed in DESIGN.md
 K = 10
 SEGMENTS = ["semua", "baru", "kembali", "semua tanpa berat (D3)", "tanpa history", "dengan history"]
 
 
 def echo_ceiling(window: pd.DataFrame, history: pd.DataFrame, cutoff: str) -> tuple[float, float]:
-    """Porsi item yang dibeli yang sudah ada di addtocart/view pembeli sebelum waktu prediksi.
+    """Share of bought items already in the buyer's addtocart/view before the prediction time.
 
-    Dikembalikan dua cara: rata-rata per pembeli, dan porsi atas semua pasangan (pembeli, item).
+    Returned two ways: the mean per buyer, and the share over all (buyer, item) pairs.
     """
     targets = make_targets(window, history, cutoff)
     h = history_before(history, targets)
@@ -82,10 +82,10 @@ def main() -> None:
         "test": (ctest, pd.concat([ctrain, cval, ctest]), pd.concat([train, val])),
     }
 
-    print(f"Popularitas dari train bersih: {len(popularity):,} item. Kategori diketahui: {len(category_of):,} item.\n")
+    print(f"Popularity from clean train: {len(popularity):,} items. Known categories: {len(category_of):,} items.\n")
     for wname, (window, history, prior) in windows.items():
         print(f"## {wname}\n")
-        print("| Run | Segmen | Pembeli | Recall@10 | NDCG@10 |")
+        print("| Run | Segment | Buyers | Recall@10 | NDCG@10 |")
         print("|---|---|---|---|---|")
         for name, (model, cutoff) in models.items():
             _, summary = evaluate(model, window, history, prior, k=K, cutoff=cutoff)
@@ -95,10 +95,10 @@ def main() -> None:
         print()
         for cutoff in ("session", "purchase"):
             per_buyer, pooled = echo_ceiling(window, history, cutoff)
-            print(f"Batas atas cart/view-echo ({wname}, cutoff {cutoff}): "
-                  f"rata-rata per pembeli {fmt(per_buyer)}, per item {fmt(pooled)}")
+            print(f"Cart/view-echo upper bound ({wname}, cutoff {cutoff}): "
+                  f"mean per buyer {fmt(per_buyer)}, per item {fmt(pooled)}")
         print()
-    print(f"_Selesai dalam {time.time() - t0:.0f} s._")
+    print(f"_Finished in {time.time() - t0:.0f} s._")
 
 
 if __name__ == "__main__":
