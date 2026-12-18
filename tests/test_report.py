@@ -1,4 +1,4 @@
-"""Tes demo HTML (recsys.report): pemilihan pembeli dan isi halaman."""
+"""Tests for the HTML demo (recsys.report): buyer selection and page content."""
 import pandas as pd
 
 from recsys.report import GROUPS, Case, render_html, select_buyers, summary_rows
@@ -39,15 +39,15 @@ def test_html_marks_hits_and_has_no_external_resources():
     empty = Case("No history: missed", 6, 1_440_000_100_000, [4], hist.iloc[0:0], [1, 2], [1, 2])
     html = render_html([case, empty], "Demo <test>", "intro", headline=[("Recall@10", "0.28", "E07-first")])
     assert html.startswith("<!DOCTYPE html>") and "Demo &lt;test&gt;" in html
-    assert html.count('class="hit"') == 2  # item 7 di kedua daftar pembeli 5
+    assert html.count('class="hit"') == 2  # item 7 in both lists of buyer 5
     assert "&#10003; bought" in html and "No events before this visit." in html
     assert "<script" not in html and "http" not in html
-    assert "&#10003;" in html  # hit juga ditandai simbol, bukan hanya warna
+    assert "&#10003;" in html  # hits are also marked with a symbol, not only a colour
     assert "E08 ranks worse" in html and "E07-first: hit 1/2" in html and "E08: hit 1/2" in html
-    assert 'name="viewport"' in html  # rapi di HP
-    assert html.count('<details class="group"') == 2 and '<details class="group" open>' in html  # kelompok bisa ditutup
+    assert 'name="viewport"' in html  # works on phones
+    assert html.count('<details class="group"') == 2 and '<details class="group" open>' in html  # groups can be collapsed
     assert "&darr;1" in html and "&uarr;1" in html  # item 7: 1 -> 2, item 3: 2 -> 1
-    assert 'class="tag new"' in html  # item 3 tidak ada di history
+    assert 'class="tag new"' in html  # item 3 is not in the history
     assert "WIB" in html and '<div class="value">0.28</div>' in html
 
 

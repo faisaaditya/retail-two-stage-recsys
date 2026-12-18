@@ -48,7 +48,7 @@ from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 DAY_MS = 86_400_000
 K = 10
 WINDOW_GRID = (2, 4, 6)  # numbers of label windows compared side by side on validation
-LR_GRID = (0.05, 0.02)  # putaran kedua (experiments.md, E08)
+LR_GRID = (0.05, 0.02)  # second round (experiments.md, E08)
 MIN_DATA_GRID = (50, 200)
 
 

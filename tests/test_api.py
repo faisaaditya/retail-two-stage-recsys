@@ -1,4 +1,4 @@
-"""Tes API (recsys.api) di data sintetis: /health, /recommend E07-first dan E08, input salah."""
+"""API tests (recsys.api) on synthetic data: /health, /recommend with E07-first and E08, bad input."""
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
@@ -10,12 +10,12 @@ from recsys.ranker.lgbm import rank_frame
 from recsys.api.app import create_app
 from recsys.api.service import load_service
 
-UNKNOWN = 10**9  # visitorid yang tidak ada di data sintetis
+UNKNOWN = 10**9  # visitorid that is not in the synthetic data
 
 
 @pytest.fixture(scope="module")
 def model_path(tmp_path_factory):
-    """Booster LambdaRank kecil di fitur acak: cukup untuk menguji jalur E08, bukan kualitasnya."""
+    """Small LambdaRank booster on random features: enough to test the E08 path, not its quality."""
     rng = np.random.default_rng(0)
     x = rng.normal(size=(400, len(FEATURES)))
     y = (x[:, 0] > 1).astype(int)
@@ -40,7 +40,7 @@ def client(service):
 
 @pytest.fixture(scope="module")
 def known(service):
-    """Visitor dengan history terbanyak di data sintetis."""
+    """Visitor with the most history in the synthetic data."""
     return int(service.events["visitorid"].value_counts().idxmax())
 
 
@@ -62,7 +62,7 @@ def test_default_is_e07_first_and_matches_offline_candidates(client, service, kn
     assert [i["rank"] for i in body["items"]] == list(range(1, 11))
     expected = candidates(request(service, known), service.history(known), service.ctx, 10)
     assert [i["itemid"] for i in body["items"]] == expected["itemid"].tolist()
-    assert body["items"][0]["source"] == "echo"  # pembeli dengan history: item yang ia lihat lebih dulu
+    assert body["items"][0]["source"] == "echo"  # buyer with history: items they viewed come first
 
 
 def test_rerank_uses_e08_for_buyer_with_history(client, service, known):
@@ -104,7 +104,7 @@ def test_rerank_without_model_is_503(raw_dir):
 
 @pytest.fixture(scope="module")
 def offline_ctx(raw_dir):
-    """Konteks evaluasi test, dibangun lewat jalur offline yang angkanya ada di README (scripts/run_ranker.py)."""
+    """Test evaluation context, built through the offline path whose numbers are in the README (scripts/run_ranker.py)."""
     import sys
     from pathlib import Path
 
@@ -115,7 +115,7 @@ def offline_ctx(raw_dir):
 
 
 def test_api_lists_equal_offline_e07_first_and_e08(client, service, offline_ctx):
-    """Keputusan 2026-12-17: tabel co-visitation dari train + val, popularitas statis dari train, sama dengan evaluasi."""
+    """Co-visitation table from train + val, static popularity from train, same as the evaluation."""
     assert list(service.ctx.static) == list(offline_ctx.static)
     assert service.ctx.table.keys() == offline_ctx.table.keys()
     visitors = service.events["visitorid"].drop_duplicates().sample(n=15, random_state=0).tolist() + [UNKNOWN]

@@ -37,7 +37,7 @@ class _Stream:
 
     def window(self, lo: int | None, hi: int) -> slice:
         start = 0 if lo is None else np.searchsorted(self.ts, lo, side="left")
-        return slice(start, np.searchsorted(self.ts, hi, side="left"))  # hi eksklusif: timestamp < pred_ts
+        return slice(start, np.searchsorted(self.ts, hi, side="left"))  # exclusive upper bound: timestamp < pred_ts
 
     def counts(self, s: slice) -> np.ndarray:
         return np.bincount(self.item[s], minlength=self.n_items)
