@@ -1,8 +1,8 @@
-"""Ranker E08: LightGBM LambdaRank di atas kandidat E07-first (`docs/DESIGN.md`, Rancangan ranker).
+"""E08 ranker: LightGBM LambdaRank on top of the E07-first candidates (`docs/DESIGN.md`, ranker design).
 
-Label = kandidat yang dibeli pembeli di jendela labelnya (D2). Satu grup = satu permintaan
-(jendela, pembeli). Grup tanpa positif di daftar kandidat tidak memberi sinyal untuk loss
-ranking, jadi dibuang dari data latih (tetap dievaluasi lewat harness).
+Label = candidates the buyer bought in their label window (D2). One group = one request
+(window, buyer). Groups with no positive in the candidate list give no signal to the ranking
+loss, so they are dropped from the training data (they are still evaluated by the harness).
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from recsys.features.build import FEATURES, FeatureContext, build_features
 
 
 def add_labels(features: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame:
-    """Kolom `label` (1 = item dibeli di jendela label) berdasarkan `targets` dari harness."""
+    """`label` column (1 = item bought in the label window) from the harness `targets`."""
     rel = set((v, i) for v, items in zip(targets["visitorid"], targets["relevant"]) for i in items)
     out = features.copy()
     out["label"] = [int((v, i) in rel) for v, i in zip(out["visitorid"], out["itemid"])]
@@ -23,7 +23,7 @@ def add_labels(features: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame:
 
 
 def keep_groups_with_positive(labelled: pd.DataFrame, history_only: bool = False) -> pd.DataFrame:
-    """Grup dengan minimal satu positif; dengan `history_only`, juga hanya pembeli dengan history."""
+    """Groups with at least one positive; with `history_only`, also only buyers with history."""
     has_pos = labelled.groupby(["visitorid", "pred_ts"], sort=False)["label"].transform("max") > 0
     if history_only:
         has_pos &= labelled["u_has_history"] > 0
@@ -31,7 +31,7 @@ def keep_groups_with_positive(labelled: pd.DataFrame, history_only: bool = False
 
 
 def to_dataset(frames: list[pd.DataFrame], reference: lgb.Dataset | None = None) -> lgb.Dataset:
-    """Gabung frame berlabel (satu per jendela); baris satu grup harus berurutan (seperti keluaran build_features)."""
+    """Concatenate labelled frames (one per window); rows of one group must be contiguous (as build_features outputs them)."""
     x, y, groups = [], [], []
     for f in frames:
         x.append(f[FEATURES].to_numpy())
@@ -66,9 +66,9 @@ def train_ranker(
 
 
 def rank_frame(features: pd.DataFrame, booster: lgb.Booster, k: int, history_only: bool = False) -> pd.DataFrame:
-    """Top-k per permintaan menurut skor ranker; seri dipecah dengan posisi di E07-first.
+    """Top-k per request by ranker score; ties broken by the E07-first position.
 
-    Dengan `history_only`, pembeli tanpa history tetap memakai urutan E07-first (putaran kedua E08).
+    With `history_only`, buyers without history keep the E07-first order (second E08 round).
     """
     f = features[["visitorid", "itemid", "src_pos"]].copy()
     score = booster.predict(features[FEATURES].to_numpy(), num_iteration=booster.best_iteration or None)
@@ -82,9 +82,9 @@ def rank_frame(features: pd.DataFrame, booster: lgb.Booster, k: int, history_onl
 
 def ranker_model(booster: lgb.Booster, ctx: FeatureContext, n: int,
                  features: pd.DataFrame | None = None, history_only: bool = False) -> Recommender:
-    """Recommender harness: kandidat E07-first sepanjang n, diurutkan ulang oleh ranker.
+    """Harness recommender: E07-first candidates of length n, reordered by the ranker.
 
-    `features` boleh diisi frame yang sudah dihitung untuk permintaan yang sama (hemat waktu).
+    `features` may be a frame already computed for the same requests (saves time).
     """
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
         f = features if features is not None else build_features(requests, history, ctx, n)

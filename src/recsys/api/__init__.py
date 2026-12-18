@@ -1,1 +1,1 @@
-"""API: layanan rekomendasi dan aplikasi FastAPI."""
+"""API: recommendation service and FastAPI app."""

@@ -69,7 +69,7 @@ def validate_events(df: pd.DataFrame) -> None:
 
 
 def _read_category_rows(raw_dir: Path, chunksize: int) -> pd.DataFrame:
-    """Semua baris `categoryid` dari file properti: timestamp, itemid, value (string)."""
+    """Every `categoryid` row from the property files: timestamp, itemid, value (string)."""
     parts = []
     for name in PROPERTY_FILES:
         path = Path(raw_dir) / name
@@ -87,9 +87,9 @@ def load_category_map(raw_dir: Path, chunksize: int = 2_000_000) -> pd.Series:
     """Return itemid -> categoryid, using each item's most recent categoryid value.
 
     The property files are large, so they are read in chunks and only the
-    `categoryid` rows are kept. Nilai terbaru bisa tercatat sesudah waktu prediksi
-    (kebocoran kecil, `DESIGN.md`); dipakai E02. Ranker memakai `load_category_history`
-    dan `recsys.features.category.category_at`.
+    `categoryid` rows are kept. The latest value can be recorded after the prediction time
+    (a small leak, `DESIGN.md`); used by E02. The ranker uses `load_category_history`
+    and `recsys.features.category.category_at` instead.
     """
     cats = _read_category_rows(raw_dir, chunksize)
     latest = cats.sort_values("timestamp", kind="stable").drop_duplicates("itemid", keep="last")
@@ -101,11 +101,11 @@ def load_category_map(raw_dir: Path, chunksize: int = 2_000_000) -> pd.Series:
 
 
 def load_category_history(raw_dir: Path, chunksize: int = 2_000_000) -> pd.DataFrame:
-    """Semua catatan kategori item: itemid, timestamp, categoryid; urut menurut timestamp.
+    """Every item category record: itemid, timestamp, categoryid; sorted by timestamp.
 
-    Dipakai untuk kategori per waktu (`recsys.features.category.category_at`), supaya
-    fitur hanya melihat nilai yang tercatat sebelum waktu prediksi (keputusan R2-a, 2026-12-17).
-    Baris berurutan dengan nilai sama untuk item yang sama tetap disimpan; tidak memengaruhi hasil.
+    Used for point-in-time categories (`recsys.features.category.category_at`), so features
+    see only values recorded before the prediction time (decision R2-a).
+    Consecutive rows with the same value for the same item are kept; they do not change results.
     """
     cats = _read_category_rows(raw_dir, chunksize)
     out = pd.DataFrame({

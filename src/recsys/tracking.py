@@ -1,12 +1,12 @@
-"""Pencatatan run ke MLflow, opsional (keputusan F1 sampai F7, 2026-12-17; docs/setup.md, "MLflow").
+"""Optional MLflow run tracking (decisions F1 to F7; docs/setup.md, "MLflow").
 
-Skrip eksperimen memakai `tracker(enabled, ...)`. Tanpa `--mlflow`, yang dikembalikan `NullTracker` dan
-MLflow tidak di-import sama sekali, jadi tes dan CI tidak butuh MLflow. Dengan `--mlflow`, klien
-`mlflow-skinny` (requirements-mlflow.txt) mengirim run ke server MLflow di `MLFLOW_TRACKING_URI`
-(default http://127.0.0.1:5000, service `mlflow` di docker-compose.yml).
+Experiment scripts call `tracker(enabled, ...)`. Without `--mlflow` it returns `NullTracker` and
+MLflow is never imported, so tests and CI do not need MLflow. With `--mlflow`, the `mlflow-skinny`
+client (requirements-mlflow.txt) sends runs to the MLflow server at `MLFLOW_TRACKING_URI`
+(default http://127.0.0.1:5000, the `mlflow` service in docker-compose.yml).
 
-Isi tiap run: parameter dari semua config di configs/ (nama `file.key`), file config dan keluaran skrip
-(tabel Markdown) sebagai artefak, lalu satu run anak per model dengan metrik per segmen.
+Each run holds: parameters from every config in configs/ (named `file.key`), the config files and the
+script output (Markdown tables) as artifacts, then one child run per model with metrics per segment.
 """
 from __future__ import annotations
 
@@ -27,14 +27,14 @@ EXPERIMENT = "retail-two-stage-recsys"
 
 
 def metric_name(segment: str, metric: str) -> str:
-    """Nama metrik yang diterima MLflow: `recall@10` + `dengan history` -> `recall_at_10/dengan_history`."""
+    """Metric name MLflow accepts: `recall@10` + `dengan history` -> `recall_at_10/dengan_history`."""
     def slug(s: str) -> str:
         return re.sub(r"_+", "_", re.sub(r"[^0-9A-Za-z_.-]", "_", s.replace("@", "_at_"))).strip("_")
     return f"{slug(metric)}/{slug(segment)}"
 
 
 def summary_metrics(summary: pd.DataFrame, columns: list[str] | None = None) -> dict[str, float]:
-    """Ringkasan harness (indeks = segmen, kolom = metrik) -> {nama metrik: nilai}; NaN dilewati."""
+    """Harness summary (index = segment, columns = metrics) -> {metric name: value}; NaN is skipped."""
     cols = columns or [c for c in summary.columns if c != "pembeli"]
     out = {}
     for seg, row in summary.iterrows():
@@ -48,7 +48,7 @@ def summary_metrics(summary: pd.DataFrame, columns: list[str] | None = None) -> 
 
 
 def config_params(config_dir: Path = CONFIG_DIR) -> dict[str, float]:
-    """Semua nilai config sebagai parameter MLflow: `split.val_days`, `ranker.learning_rate`, ..."""
+    """Every config value as an MLflow parameter: `split.val_days`, `ranker.learning_rate`, ..."""
     return {f"{p.stem}.{k}": v for p in sorted(Path(config_dir).glob("*.yaml"))
             for k, v in read_simple_yaml(p).items()}
 
@@ -66,7 +66,7 @@ class _Tee(io.TextIOBase):
 
 
 class NullTracker:
-    """Dipakai tanpa --mlflow: semua metode tidak melakukan apa pun."""
+    """Used without --mlflow: every method does nothing."""
 
     enabled = False
 
@@ -114,14 +114,14 @@ class MlflowTracker(NullTracker):
 
 @contextmanager
 def tracker(enabled: bool, run_name: str, tags: dict[str, str] | None = None) -> Iterator[NullTracker]:
-    """Run induk untuk satu pemanggilan skrip. Keluaran yang dicetak disimpan sebagai `output.md`."""
+    """Parent run for one script call. The printed output is saved as `output.md`."""
     if not enabled:
         yield NullTracker()
         return
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
-    # URL run anak dicetak mlflow ke stdout dan akan ikut masuk output.md; URL run induk dicetak sendiri di bawah.
+    # mlflow prints child run URLs to stdout, which would end up in output.md; the parent run URL is printed below.
     os.environ.setdefault("MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT", "1")
-    import mlflow  # hanya bila --mlflow: mlflow-skinny dari requirements-mlflow.txt
+    import mlflow  # only with --mlflow: mlflow-skinny from requirements-mlflow.txt
 
     uri = os.environ.get("MLFLOW_TRACKING_URI", DEFAULT_URI)
     mlflow.set_tracking_uri(uri)

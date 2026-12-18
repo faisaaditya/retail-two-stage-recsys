@@ -1,1 +1,1 @@
-"""Metrik dan harness evaluasi offline (docs/DESIGN.md, bagian Evaluation standard)."""
+"""Offline evaluation metrics and harness (docs/DESIGN.md, Evaluation standard)."""

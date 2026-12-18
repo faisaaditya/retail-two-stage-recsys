@@ -1,29 +1,27 @@
-"""Harness evaluasi offline: satu prediksi per pembeli, history hanya sebelum waktu prediksi.
+"""Offline evaluation harness: one prediction per buyer, history only before the prediction time.
 
-Aturan (docs/DESIGN.md, Evaluation standard; PRD.md D1 sampai D3):
+Rules (docs/DESIGN.md, Evaluation standard; PRD.md D1 to D3):
 
-- Pembeli = visitor dengan minimal satu `transaction` di jendela evaluasi.
-- Waktu prediksi (`cutoff`):
-  - "session" (utama): awal sesi yang berisi pembelian pertama pembeli itu di
-    jendela evaluasi. Sesi baru dimulai bila jeda antar event visitor lebih dari
-    `session_gap_minutes` (configs/eval.yaml). Pertanyaannya: apa yang dibeli di kunjungan ini.
-  - "purchase" (pembanding): timestamp pembelian pertama itu sendiri.
-- Item relevan = semua item unik yang ia beli di jendela evaluasi (D2).
-- Model hanya menerima event milik pembeli itu sendiri yang terjadi sebelum waktu
-  prediksi (D1), dari semua jendela yang diberikan pemanggil. Label tidak pernah
-  dikirim ke model. Data lain (misalnya popularitas) disiapkan pemanggil dari
-  train atau train + val, di luar harness.
-- Segmen: semua pembeli, pembeli baru dan kembali (kembali = punya event di
-  `prior`, biasanya train + val mentah), dan laporan tambahan D3 tanpa visitor
-  berat (> max_events event di jendela evaluasi itu sendiri). Juga pembeli
-  tanpa history dan dengan history: tanpa history = tidak ada satu pun event
-  yang dikirim ke model (event sebelum waktu prediksi di `history`); dengan
-  cutoff "session" artinya tanpa event sebelum sesi pembelian.
+- Buyer = a visitor with at least one `transaction` in the evaluation window.
+- Prediction time (`cutoff`):
+  - "session" (main): the start of the session holding the buyer's first purchase in the
+    evaluation window. A new session starts when the gap between a visitor's events exceeds
+    `session_gap_minutes` (configs/eval.yaml). The question: what will they buy in this visit.
+  - "purchase" (reference only): the timestamp of that first purchase itself.
+- Relevant items = every unique item they bought in the evaluation window (D2).
+- The model receives only the buyer's own events before the prediction time (D1), from
+  every window the caller passes. Labels are never sent to the model. Other data (for
+  example popularity) is prepared by the caller from train or train + val, outside the harness.
+- Segments: all buyers, new and returning buyers (returning = has events in `prior`, usually
+  raw train + val), and an extra D3 report without heavy visitors (> max_events events in the
+  evaluation window itself). Also buyers without and with history: without history = no event
+  at all is sent to the model (events before the prediction time in `history`); with the
+  "session" cutoff this means no event before the purchase session.
 
-Model adalah fungsi `recommend(requests, history, k)`:
-  requests  DataFrame [visitorid, pred_ts] (pred_ts = timestamp ms)
-  history   DataFrame event (kolom sama dengan load_events) yang sudah difilter
-  hasil     DataFrame [visitorid, itemid, rank], rank 1 = terbaik
+A model is a function `recommend(requests, history, k)`:
+  requests  DataFrame [visitorid, pred_ts] (pred_ts = timestamp in ms)
+  history   event DataFrame (same columns as load_events), already filtered
+  result    DataFrame [visitorid, itemid, rank], rank 1 = best
 """
 from __future__ import annotations
 
@@ -41,36 +39,36 @@ CUTOFFS = ("session", "purchase")
 
 
 def _load_eval_int(name: str, path, low: int, high: int | None = None) -> int:
-    """Baca satu bilangan bulat dari configs/eval.yaml; tidak ada nilai default di kode."""
+    """Read one integer from configs/eval.yaml; there is no default in code."""
     cfg = read_simple_yaml(path)
     if name not in cfg:
-        raise KeyError(f"{name} tidak ada di {path}")
+        raise KeyError(f"{name} missing in {path}")
     value = cfg[name]
     if value < low or (high is not None and value > high):
-        raise ValueError(f"{name} harus di [{low}, {high if high is not None else 'tak hingga'}], dapat {value}")
+        raise ValueError(f"{name} must be in [{low}, {high if high is not None else 'inf'}], got {value}")
     return value
 
 
 def load_session_gap_minutes(path=EVAL_CONFIG) -> int:
-    """Jeda pemisah sesi dalam menit."""
+    """Session gap in minutes."""
     return _load_eval_int("session_gap_minutes", path, 1)
 
 
 def load_long_tail_head_percent(path=EVAL_CONFIG) -> int:
-    """Persen pembelian train yang dicakup item head (untuk long-tail share)."""
+    """Percent of train purchases covered by head items (for long-tail share)."""
     return _load_eval_int("long_tail_head_percent", path, 1, 100)
 
 
 def load_candidate_n(path=EVAL_CONFIG) -> int:
-    """Panjang daftar untuk candidate recall@N (AC6)."""
+    """List length for candidate recall@N (AC6)."""
     return _load_eval_int("candidate_n", path, 1)
 
 
 def session_start(events: pd.DataFrame, at: pd.Series, gap_minutes: int) -> pd.Series:
-    """Awal sesi yang berisi timestamp `at[visitorid]` untuk tiap visitor di `at`.
+    """Start of the session holding timestamp `at[visitorid]` for each visitor in `at`.
 
-    Sesi = rangkaian event satu visitor dengan jeda <= gap_minutes. Event visitor
-    lain dan event sesudah `at` tidak memengaruhi hasil.
+    Session = a run of one visitor's events with gaps <= gap_minutes. Other visitors' events and
+    events after `at` do not affect the result.
     """
     gap_ms = gap_minutes * 60_000
     ts = events.loc[events["visitorid"].isin(at.index), ["visitorid", "timestamp"]]
@@ -91,16 +89,16 @@ def make_targets(
     cutoff: str = "session",
     gap_minutes: int | None = None,
 ) -> pd.DataFrame:
-    """Satu baris per pembeli: visitorid, first_purchase_ts, pred_ts, relevant (frozenset item unik).
+    """One row per buyer: visitorid, first_purchase_ts, pred_ts, relevant (frozenset of unique items).
 
-    Untuk cutoff "session", sesi dihitung dari event pembeli di `history` dan `window`
-    (sesi bisa mulai sebelum jendela evaluasi). `gap_minutes` default dari configs/eval.yaml.
+    For the "session" cutoff, sessions are built from the buyer's events in `history` and `window`
+    (a session can start before the evaluation window). `gap_minutes` defaults to configs/eval.yaml.
     """
     if cutoff not in CUTOFFS:
-        raise ValueError(f"cutoff harus salah satu dari {CUTOFFS}, dapat {cutoff!r}")
+        raise ValueError(f"cutoff must be one of {CUTOFFS}, got {cutoff!r}")
     tx = window[_is_tx(window)]
     if tx.empty:
-        raise ValueError("jendela evaluasi tidak berisi transaction")
+        raise ValueError("evaluation window has no transaction")
     grouped = tx.groupby("visitorid")
     first = grouped["timestamp"].min()
     if cutoff == "purchase":
@@ -118,7 +116,7 @@ def make_targets(
 
 
 def history_before(history: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame:
-    """Event pembeli target dengan timestamp < pred_ts miliknya; event visitor lain dibuang."""
+    """Target buyers' events with timestamp < their pred_ts; other visitors' events are dropped."""
     merged = history.merge(targets[["visitorid", "pred_ts"]], on="visitorid", how="inner")
     keep = merged["timestamp"] < merged["pred_ts"]
     return merged.loc[keep, history.columns].sort_values("timestamp", kind="stable").reset_index(drop=True)
@@ -127,20 +125,20 @@ def history_before(history: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame
 def _check_recs(recs: pd.DataFrame, targets: pd.DataFrame, k: int) -> pd.DataFrame:
     missing = {"visitorid", "itemid", "rank"} - set(recs.columns)
     if missing:
-        raise ValueError(f"hasil rekomendasi tidak punya kolom {sorted(missing)}")
+        raise ValueError(f"recommendations are missing columns {sorted(missing)}")
     unknown = set(recs["visitorid"]) - set(targets["visitorid"])
     if unknown:
-        raise ValueError(f"rekomendasi untuk {len(unknown)} visitor yang tidak diminta")
+        raise ValueError(f"recommendations for {len(unknown)} visitors that were not requested")
     top = recs.sort_values(["visitorid", "rank"], kind="stable").groupby("visitorid").head(k)
     if top.duplicated(["visitorid", "itemid"]).any():
-        raise ValueError("ada item ganda di top-K satu visitor")
+        raise ValueError("duplicate item in one visitor's top-K")
     return top
 
 
 def score(recs: pd.DataFrame, targets: pd.DataFrame, k: int) -> pd.DataFrame:
-    """Nilai per pembeli, plus kolom `recommended` (tuple top-K) untuk metrik atas seluruh daftar.
+    """Values per buyer, plus a `recommended` column (top-K tuple) for list-level metrics.
 
-    Pembeli tanpa rekomendasi mendapat 0.
+    Buyers without recommendations get 0.
     """
     top = _check_recs(recs, targets, k)
     lists = top.groupby("visitorid")["itemid"].agg(list)
@@ -166,11 +164,11 @@ def add_segments(
     max_events: int,
     model_history: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Tambah kolom segmen.
+    """Add segment columns.
 
-    returning    ada event di `prior`
-    heavy        > max_events event di jendela evaluasi
-    has_history  ada event di `model_history` (history yang dikirim ke model, sudah dipotong di waktu prediksi)
+    returning    has events in `prior`
+    heavy        > max_events events in the evaluation window
+    has_history  has events in `model_history` (the history sent to the model, already cut at the prediction time)
     """
     counts = window.groupby("visitorid").size()
     out = per_buyer.copy()
@@ -181,7 +179,7 @@ def add_segments(
 
 
 def segments(per_buyer: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Potongan per_buyer untuk tiap segmen laporan."""
+    """Per-buyer slice for each report segment."""
     return {
         "semua": per_buyer,
         "baru": per_buyer[~per_buyer["returning"]],
@@ -193,7 +191,7 @@ def segments(per_buyer: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 
 def summarize(per_buyer: pd.DataFrame, k: int) -> pd.DataFrame:
-    """Rata-rata per pembeli untuk tiap segmen (Recall@K, NDCG@K, MAP@K)."""
+    """Mean per buyer for each segment (Recall@K, NDCG@K, MAP@K)."""
     rows = []
     for name, part in segments(per_buyer).items():
         rows.append({
@@ -217,14 +215,14 @@ def evaluate(
     cutoff: str = "session",
     gap_minutes: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Jalankan model pada semua pembeli di `window`; kembalikan (nilai per pembeli, ringkasan per segmen).
+    """Run the model on every buyer in `window`; return (values per buyer, summary per segment).
 
-    window      event jendela evaluasi (val atau test), tidak dibersihkan untuk test (D3)
-    history     semua event yang boleh dilihat model (mis. train + val bersih + test); difilter per pembeli
-    prior       event sebelum jendela evaluasi, untuk segmen baru/kembali (biasanya train + val mentah)
-    max_events  ambang visitor berat; default dari configs/clean.yaml
-    cutoff      "session" (utama) atau "purchase" (pembanding); lihat docstring modul
-    gap_minutes jeda pemisah sesi; default dari configs/eval.yaml
+    window      evaluation window events (val or test), not cleaned for test (D3)
+    history     every event the model may see (for example clean train + val + test); filtered per buyer
+    prior       events before the evaluation window, for new/returning segments (usually raw train + val)
+    max_events  heavy-visitor threshold; defaults to configs/clean.yaml
+    cutoff      "session" (main) or "purchase" (reference); see the module docstring
+    gap_minutes session gap; defaults to configs/eval.yaml
     """
     if max_events is None:
         max_events = load_max_events()

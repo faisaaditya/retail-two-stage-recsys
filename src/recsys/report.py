@@ -1,8 +1,8 @@
-"""Demo HTML statis: beberapa pembeli test, history-nya, dan top-10 E07-first vs E08.
+"""Static HTML demo: a few test buyers, their history, and the top-10 of E07-first vs E08.
 
-Pembeli dipilih acak dengan seed tetap dari beberapa kelompok (dengan dan tanpa history,
-berhasil dan gagal), supaya contoh yang gagal ikut terlihat. HTML tidak memakai CDN,
-JavaScript, atau file luar; CSS ditulis di dalam halaman.
+Buyers are picked at random with a fixed seed from several groups (with and without history,
+hits and misses), so failures are shown too. The HTML uses no CDN, JavaScript or external
+files; the CSS is inlined in the page.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from html import escape
 import numpy as np
 import pandas as pd
 
-# (nama kelompok, syarat pada kolom per pembeli). Urutan = urutan di halaman.
+# (group name, condition on the per-buyer columns). Order = order on the page.
 GROUPS = [
     ("With history: E08 improves on E07-first", lambda d: d["has_history"] & (d["e08_ndcg"] > d["e07_ndcg"])),
     ("With history: hit by both", lambda d: d["has_history"] & (d["e07_hits"] > 0) & (d["e08_ndcg"] == d["e07_ndcg"])),
@@ -23,8 +23,8 @@ GROUPS = [
     ("No history: missed", lambda d: ~d["has_history"] & (d["e07_hits"] == 0)),
 ]
 WIB = timezone(timedelta(hours=7))
-SHOW_HISTORY = 6  # event terbaru yang langsung terlihat; sisanya di <details>
-MAX_HISTORY = 30  # paling banyak event yang ditulis ke halaman (menjaga ukuran file)
+SHOW_HISTORY = 6  # latest events shown directly; the rest go inside <details>
+MAX_HISTORY = 30  # maximum number of events written to the page (keeps the file small)
 SHOW_BOUGHT = 5
 
 
@@ -34,18 +34,18 @@ class Case:
     visitorid: int
     pred_ts: int
     bought: list[int]
-    history: pd.DataFrame  # timestamp, event, itemid (paling baru dulu)
+    history: pd.DataFrame  # timestamp, event, itemid (most recent first)
     e07: list[int]
     e08: list[int]
-    e07_pos: dict[int, int] = field(default_factory=dict)  # item -> posisi di seluruh daftar E07-first
+    e07_pos: dict[int, int] = field(default_factory=dict)  # item -> position in the full E07-first list
     e07_ndcg: float = 0.0
     e08_ndcg: float = 0.0
 
 
 def select_buyers(per_buyer: pd.DataFrame, per_group: int, seed: int) -> list[tuple[str, int]]:
-    """(kelompok, visitorid) untuk paling banyak `per_group` pembeli per kelompok; satu pembeli satu kelompok.
+    """(group, visitorid) for at most `per_group` buyers per group; each buyer in one group only.
 
-    `per_buyer` punya kolom visitorid, has_history, e07_hits, e08_hits, e07_ndcg, e08_ndcg.
+    `per_buyer` has the columns visitorid, has_history, e07_hits, e08_hits, e07_ndcg, e08_ndcg.
     """
     rng = np.random.default_rng(seed)
     taken: set[int] = set()
@@ -61,7 +61,7 @@ def select_buyers(per_buyer: pd.DataFrame, per_group: int, seed: int) -> list[tu
 
 
 def summary_rows(per_buyer: pd.DataFrame, shown: list[tuple[str, int]]) -> list[tuple[str, int, int, float, float]]:
-    """(baris, pembeli, kasus tampil, hit rate E07, hit rate E08); hit rate = porsi pembeli dengan >= 1 hit di top-10."""
+    """(row, buyers, cases shown, E07 hit rate, E08 hit rate); hit rate = share of buyers with >= 1 hit in the top-10."""
     n_shown = pd.Series([g for g, _ in shown]).value_counts() if shown else pd.Series(dtype=int)
     rows = []
     segments = [("All test buyers", per_buyer["has_history"] | ~per_buyer["has_history"]),
@@ -84,7 +84,7 @@ def _short(ms: int) -> str:
 
 
 def _shift(item: int, rank: int, e07_pos: dict[int, int]) -> str:
-    """Pergeseran peringkat E08 terhadap posisi item di daftar E07-first."""
+    """E08 rank shift relative to the item's position in the E07-first list."""
     old = e07_pos.get(item)
     if old is None:
         return ""
@@ -236,9 +236,9 @@ LEGEND = (
 
 def render_html(cases: list[Case], title: str, intro: str, summary: list[tuple] | None = None,
                 headline: list[tuple[str, str, str]] | None = None, models: str = "", footer: str = "") -> str:
-    """Satu halaman HTML mandiri (tanpa JavaScript dan tanpa sumber luar).
+    """One self-contained HTML page (no JavaScript and no external resources).
 
-    headline = [(label, nilai, keterangan)], angka utama di bagian pembuka.
+    headline = [(label, value, note)], the key numbers at the top.
     """
     parts = [f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title>'

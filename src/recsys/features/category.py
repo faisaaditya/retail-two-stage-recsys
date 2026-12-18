@@ -1,8 +1,8 @@
-"""Kategori item per waktu (keputusan R2-a, 2026-12-17; `docs/DESIGN.md`, Rancangan ranker).
+"""Point-in-time item categories (decision R2-a; `docs/DESIGN.md`, ranker design).
 
-`category_at` mengambil, untuk tiap pasangan (itemid, at), nilai `categoryid` terakhir
-yang tercatat dengan timestamp **< at**. Catatan pada atau sesudah `at` tidak pernah
-dipakai. Item tanpa catatan sebelum `at` mendapat -1 (tanpa kategori).
+`category_at` takes, for each pair (itemid, at), the last `categoryid` value recorded with
+timestamp **< at**. Records at or after `at` are never used. Items with no record before
+`at` get -1 (no category).
 """
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ NO_CATEGORY = -1
 
 
 def category_at(history: pd.DataFrame, itemid: np.ndarray, at: np.ndarray) -> np.ndarray:
-    """Kategori tiap `itemid[i]` pada waktu `at[i]` (ms), dari `history` [itemid, timestamp, categoryid]."""
+    """Category of each `itemid[i]` at time `at[i]` (ms), from `history` [itemid, timestamp, categoryid]."""
     itemid = np.asarray(itemid, dtype="int64")
     at = np.asarray(at, dtype="int64")
     if len(itemid) != len(at):
-        raise ValueError("itemid dan at harus sama panjang")
+        raise ValueError("itemid and at must have the same length")
     if len(itemid) == 0:
         return np.empty(0, dtype="int64")
     left = pd.DataFrame({"row": np.arange(len(itemid)), "itemid": itemid, "at": at}).sort_values("at", kind="stable")
@@ -31,12 +31,12 @@ def category_at(history: pd.DataFrame, itemid: np.ndarray, at: np.ndarray) -> np
 
 
 class CategoryIndex:
-    """Sama dengan `category_at`, tetapi riwayat diurutkan sekali saja (opsi B, `docs/latency.md`, 2026-12-17).
+    """Same as `category_at`, but the history is sorted only once (option B, `docs/latency.md`).
 
-    Catatan diurutkan stabil menurut (itemid, timestamp), lalu tiap pertanyaan (itemid, at) dicari dengan
-    satu `searchsorted` atas kunci gabungan itemid * (rentang + 1) + (timestamp - t0). Hasil = catatan
-    terakhir dengan timestamp < at (seri timestamp: baris terakhir menurut urutan input, sama seperti
-    `merge_asof` di `category_at`). Bila kunci bisa melampaui int64, kembali ke `category_at`.
+    Records are stably sorted by (itemid, timestamp), then each query (itemid, at) is answered with
+    one `searchsorted` over the combined key itemid * (span + 1) + (timestamp - t0). Result = the last
+    record with timestamp < at (timestamp ties: the last row in input order, same as `merge_asof`
+    in `category_at`). If the key could overflow int64, it falls back to `category_at`.
     """
 
     def __init__(self, history: pd.DataFrame):
@@ -48,11 +48,11 @@ class CategoryIndex:
         if self._fallback:
             return
         self._t0 = int(ts.min())
-        self._span = int(ts.max()) - self._t0 + 1  # waktu relatif di-clip ke [0, span]
+        self._span = int(ts.max()) - self._t0 + 1  # relative time clipped to [0, span]
         if (int(item.max()) + 1) * (self._span + 1) >= np.iinfo("int64").max:
             self._fallback = True
             return
-        order = np.lexsort((ts, item))  # stabil: item lalu timestamp, seri tetap urutan input
+        order = np.lexsort((ts, item))  # stable: item, then timestamp; ties keep input order
         self._key = item[order] * (self._span + 1) + (ts[order] - self._t0)
         self._item = item[order]
         self._cat = h["categoryid"].to_numpy(dtype="int64")[order]
@@ -61,7 +61,7 @@ class CategoryIndex:
         itemid = np.asarray(itemid, dtype="int64")
         at = np.asarray(at, dtype="int64")
         if len(itemid) != len(at):
-            raise ValueError("itemid dan at harus sama panjang")
+            raise ValueError("itemid and at must have the same length")
         if self._fallback or (len(itemid) and itemid.min() < 0):
             return category_at(self._history, itemid, at)
         rel = np.clip(at - self._t0, 0, self._span)

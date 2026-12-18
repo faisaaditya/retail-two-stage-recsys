@@ -1,1 +1,1 @@
-"""Fitur ranker (dipakai bersama oleh training, evaluasi, dan API)."""
+"""Ranker features (shared by training, evaluation and the API)."""

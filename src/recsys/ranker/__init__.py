@@ -1,1 +1,1 @@
-"""Ranker E08 (LightGBM LambdaRank) di atas kandidat E07-first."""
+"""E08 ranker (LightGBM LambdaRank) on top of the E07-first candidates."""
