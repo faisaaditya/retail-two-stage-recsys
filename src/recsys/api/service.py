@@ -1,18 +1,18 @@
-"""Layanan rekomendasi untuk API: E07-first (model utama), E08 opsional (`docs/DESIGN.md`, API format).
+"""Recommendation service for the API: E07-first (main model), E08 optional (`docs/DESIGN.md`, API format).
 
-Semua artefak dimuat sekali saat startup (`load_service`):
-- event RetailRocket, dibagi dan dibersihkan seperti evaluasi (split temporal, cleaning D3 untuk
-  train dan validation, test utuh), lalu digabung menjadi event yang terlihat;
-- tabel co-visitation dari train + val bersih dan popularitas statis E01 dari train bersih, sama persis
-  dengan evaluasi test (`scripts/run_ranker.py`, `Setup.eval_setup("test")`; keputusan 2026-12-17), supaya
-  daftar API sama dengan daftar offline yang angkanya ada di README;
-- riwayat kategori item (fitur E08);
-- model E08 dari `data/models/e08_lgbm.txt` bila ada (dibuat `scripts/make_demo.py`).
+All artefacts are loaded once at startup (`load_service`):
+- RetailRocket events, split and cleaned as in evaluation (temporal split, D3 cleaning for
+  train and validation, test untouched), then joined into the visible events;
+- the co-visitation table from clean train + val and E01 static popularity from clean train, exactly
+  as in the test evaluation (`scripts/run_ranker.py`, `Setup.eval_setup("test")`; decision 2026-12-17), so
+  the API lists match the offline lists whose numbers are in the README;
+- item category history (E08 features);
+- the E08 model from `data/models/e08_lgbm.txt` if present (made by `scripts/make_demo.py`).
 
-Waktu prediksi semua permintaan = 1 ms sesudah event terakhir di data (`now_ms`). History pembeli =
-event miliknya sendiri sebelum waktu itu. Visitor yang tidak dikenal mendapat daftar E07-first tanpa
-history (popularitas 7 hari, lalu popularitas statis). Ranker E08 hanya dipakai untuk pembeli dengan
-history (keputusan E08, `configs/ranker.yaml` history_only); pembeli lain tetap mendapat E07-first.
+The prediction time of every request = 1 ms after the last event in the data (`now_ms`). Buyer history =
+their own events before that time. Unknown visitors get the E07-first list without
+history (7-day popularity, then static popularity). The E08 ranker is used only for buyers with
+history (E08 decision, `configs/ranker.yaml` history_only); other buyers still get E07-first.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ HISTORY_COLUMNS = ["timestamp", "visitorid", "event", "itemid"]
 @dataclass
 class Recommendation:
     visitorid: int
-    model: str  # "E07-first" atau "E08"
+    model: str  # "E07-first" or "E08"
     reranked: bool
     has_history: bool
     pred_ts: int
@@ -48,7 +48,7 @@ class Recommendation:
 
 
 class RecommenderService:
-    """Satu objek baca-saja per proses; aman dipanggil dari beberapa thread."""
+    """One read-only object per process; safe to call from several threads."""
 
     def __init__(self, ctx: FeatureContext, n: int, booster: lgb.Booster | None = None,
                  history_only: bool = True, now_ms: int | None = None):
@@ -72,9 +72,9 @@ class RecommenderService:
 
     def recommend(self, visitorid: int, k: int, rerank: bool = False) -> Recommendation:
         if not 1 <= k <= self.n:
-            raise ValueError(f"k harus di [1, {self.n}], dapat {k}")
+            raise ValueError(f"k must be in [1, {self.n}], got {k}")
         if rerank and self.booster is None:
-            raise RuntimeError("model E08 tidak dimuat")
+            raise RuntimeError("E08 model is not loaded")
         req = pd.DataFrame({"visitorid": [visitorid], "pred_ts": [self.now_ms]})
         hist = self.history(visitorid)
         has_history = len(hist) > 0
@@ -94,9 +94,9 @@ class RecommenderService:
 
 
 def build_context(visible: pd.DataFrame, fit: pd.DataFrame, static, categories: pd.DataFrame) -> FeatureContext:
-    """Konteks E07-first/E08 dengan pengaturan terpilih (configs/covisit.yaml, popularity.yaml, eval.yaml).
+    """E07-first/E08 context with the chosen settings (configs/covisit.yaml, popularity.yaml, eval.yaml).
 
-    `fit` = event untuk tabel co-visitation; `static` = urutan popularitas statis E01.
+    `fit` = events for the co-visitation table; `static` = E01 static popularity order.
     """
     cc = read_simple_yaml(CONFIG_DIR / "covisit.yaml")
     events = ("view", "addtocart", "transaction")
@@ -110,7 +110,7 @@ def build_context(visible: pd.DataFrame, fit: pd.DataFrame, static, categories: 
 
 
 def load_service(raw_dir: Path, model_path: Path | None = None) -> RecommenderService:
-    """Muat data mentah dan (bila ada) model E08; dipanggil sekali saat API mulai."""
+    """Load the raw data and (if present) the E08 model; called once when the API starts."""
     ev = load_events(raw_dir)
     split = read_simple_yaml(CONFIG_DIR / "split.yaml")
     train, val, test, _ = temporal_split(ev, split["val_days"], split["test_days"])

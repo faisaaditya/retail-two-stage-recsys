@@ -1,4 +1,4 @@
-"""Baca file config di configs/ (format `key: value` sederhana, tanpa library YAML)."""
+"""Read the config files in configs/ (simple `key: value` format, no YAML library)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,9 +15,9 @@ def _number(text: str) -> int | float:
 
 
 def read_simple_yaml(path: Path) -> dict[str, int | float]:
-    """Baca baris `key: value` berisi bilangan (bulat, atau desimal dengan titik); komentar `#` diabaikan.
+    """Read `key: value` lines holding numbers (integers, or decimals with a point); `#` comments are ignored.
 
-    File yang tidak ada menghasilkan dict kosong, supaya pemanggil bisa memakai nilai default.
+    A missing file gives an empty dict, so that the caller can use default values.
     """
     out: dict[str, int | float] = {}
     if Path(path).is_file():

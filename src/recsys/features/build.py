@@ -1,17 +1,17 @@
-"""Kandidat E07-first dan fitur ranker E08 (`docs/DESIGN.md`, Rancangan ranker).
+"""E07-first candidates and E08 ranker features (`docs/DESIGN.md`, ranker design).
 
-Satu baris per (permintaan, kandidat). Kandidat = daftar E07-first sepanjang n: echo E05
-(addtocart lalu view), lalu co-visitation, lalu isian E04 (popularitas bergulir), lalu
-popularitas statis E01. Urutannya sama persis dengan `covisit_model(..., "first", ...)`.
+One row per (request, candidate). Candidates = the E07-first list of length n: E05 echo
+(addtocart then view), then co-visitation, then the E04 fill (rolling popularity), then
+E01 static popularity. The order is exactly the same as `covisit_model(..., "first", ...)`.
 
-Aturan kebocoran (AC7):
-- `history` = event pembeli sendiri dengan timestamp < pred_ts (harness, D1).
-- `FeatureContext.visible` = event semua visitor yang boleh terlihat; untuk tiap permintaan
-  hanya event dengan timestamp < pred_ts yang dipakai (aturan 2026-12-17).
-- Tabel co-visitation dan popularitas statis dibangun pemanggil dari event sebelum jendela
-  label, sama seperti E07.
-- Kategori per waktu: catatan dengan timestamp < pred_ts (`features.category`, R2-a).
-Tes: `tests/test_features.py` (menambah event pada atau sesudah pred_ts tidak mengubah fitur).
+Leakage rules (AC7):
+- `history` = the buyer's own events with timestamp < pred_ts (harness, D1).
+- `FeatureContext.visible` = the events of all visitors that may be visible; for each request
+  only events with timestamp < pred_ts are used (rule of 2026-12-17).
+- The co-visitation table and static popularity are built by the caller from events before the
+  label window, the same as E07.
+- Point-in-time categories: records with timestamp < pred_ts (`features.category`, R2-a).
+Tests: `tests/test_features.py` (adding events at or after pred_ts does not change the features).
 """
 from __future__ import annotations
 
@@ -29,39 +29,39 @@ from recsys.candidates.recent import DAY_MS, _Stream, recent_popularity
 from recsys.features.category import NO_CATEGORY, CategoryIndex
 
 HOUR_MS = 3_600_000
-WINDOW_CACHE = 4  # jumlah pred_ts terakhir yang statistik 7 harinya disimpan (opsi A, docs/latency.md)
+WINDOW_CACHE = 4  # number of recent pred_ts whose 7-day statistics are cached (option A, docs/latency.md)
 SOURCES = {"echo": 0, "covisit": 1, "recent": 2, "static": 3}
 
 FEATURES = [
-    # permintaan / pembeli
+    # request / buyer
     "u_views", "u_carts", "u_buys", "u_has_history", "u_hours_since_last", "u_sessions",
-    # pembeli x item
+    # buyer x item
     "ui_views", "ui_carts", "ui_buys", "ui_hours_since_last", "ui_echo_pos",
     # co-visitation
     "cv_score", "cv_max", "cv_seeds", "cv_best_seed",
-    # item global sebelum pred_ts
+    # global item stats before pred_ts
     "i_buyers_7d", "i_viewers_7d", "i_carts_7d", "i_views_7d", "i_conv_7d", "i_static_rank", "i_age_hours",
-    # kategori per waktu
+    # point-in-time category
     "c_known", "c_same_as_latest", "c_user_events", "c_buys_7d",
-    # sumber kandidat
+    # candidate source
     "src", "src_pos",
 ]
 
 
 @dataclass(frozen=True)
 class _WindowStats:
-    """Hitungan per kode item di [pred_ts - recent_days, pred_ts), plus transaksi per kategori pada pred_ts."""
+    """Counts per item code in [pred_ts - recent_days, pred_ts), plus transactions per category at pred_ts."""
 
     buyers: np.ndarray
     viewers: np.ndarray
     carts: np.ndarray
     views: np.ndarray
-    cat_buys: pd.Series  # categoryid -> jumlah event transaksi (tanpa NO_CATEGORY)
+    cat_buys: pd.Series  # categoryid -> number of transaction events (excluding NO_CATEGORY)
 
 
 @dataclass
 class FeatureContext:
-    """Data di luar history pembeli yang boleh dipakai untuk satu jendela label atau evaluasi."""
+    """Data outside the buyer history that may be used for one label or evaluation window."""
 
     visible: pd.DataFrame
     static: Sequence[int]
@@ -88,7 +88,7 @@ class FeatureContext:
         self._lock = threading.Lock()
 
     def window_stats(self, pred_ts: int) -> _WindowStats:
-        """Statistik item 7 hari sebelum pred_ts; hanya bergantung pada pred_ts, jadi disimpan (opsi A)."""
+        """Item statistics for the 7 days before pred_ts; they depend only on pred_ts, so they are cached (option A)."""
         with self._lock:
             w = self._windows.get(pred_ts)
             if w is None:
@@ -105,7 +105,7 @@ class FeatureContext:
 
 
 def candidates(requests: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContext, n: int) -> pd.DataFrame:
-    """Kandidat E07-first: visitorid, pred_ts, itemid, src_pos (1 = teratas), src (kode SOURCES)."""
+    """E07-first candidates: visitorid, pred_ts, itemid, src_pos (1 = top), src (SOURCES code)."""
     echo = echo_lists(history)
     cov = covisit_scores(history, ctx.table, ctx.n_seeds)
     f = ctx.fill(requests, history, 2 * n).sort_values(["visitorid", "rank"])
@@ -170,14 +170,14 @@ def _window_stats(ctx: FeatureContext, t: int) -> _WindowStats:
 
 
 def _item_and_category_features(cands: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContext) -> pd.DataFrame:
-    """Hitungan item 7 hari, umur item, dan fitur kategori; semuanya dari event dengan timestamp < pred_ts.
+    """7-day item counts, item age and category features; all from events with timestamp < pred_ts.
 
-    Statistik yang hanya bergantung pada pred_ts diambil dari `ctx.window_stats` (disimpan per pred_ts).
+    Statistics that depend only on pred_ts come from `ctx.window_stats` (cached per pred_ts).
     """
     n = len(cands)
     buyers, viewers, carts, views = (np.zeros(n) for _ in range(4))
     cand_code = ctx.codes(cands["itemid"].to_numpy())
-    cat_rows = []  # (visitorid, pred_ts, cat, c_buys_7d) untuk popularitas kategori
+    cat_rows = []  # (visitorid, pred_ts, cat, c_buys_7d) for category popularity
     req_index = cands.groupby(["visitorid", "pred_ts"], sort=False).indices
     for (v, t), idx in req_index.items():
         t = int(t)
@@ -194,7 +194,7 @@ def _item_and_category_features(cands: pd.DataFrame, history: pd.DataFrame, ctx:
     out["i_static_rank"] = out["itemid"].map(ctx.static_rank).astype("float64")
     first = np.where(cand_code >= 0, ctx.first_seen[np.maximum(cand_code, 0)], np.nan)
     age = (out["pred_ts"].to_numpy() - first) / HOUR_MS
-    out["i_age_hours"] = np.where(age > 0, age, np.nan)  # pertama terlihat pada/sesudah pred_ts: belum dikenal
+    out["i_age_hours"] = np.where(age > 0, age, np.nan)  # first seen at/after pred_ts: not known yet
 
     cat_at = ctx.category_index.at
     out["cat"] = cat_at(out["itemid"].to_numpy(), out["pred_ts"].to_numpy())
@@ -217,7 +217,7 @@ def _item_and_category_features(cands: pd.DataFrame, history: pd.DataFrame, ctx:
 
 
 def build_features(requests: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContext, n: int) -> pd.DataFrame:
-    """Kandidat E07-first plus semua kolom `FEATURES` (float), satu baris per (permintaan, kandidat)."""
+    """E07-first candidates plus all `FEATURES` columns (float), one row per (request, candidate)."""
     cands = candidates(requests, history, ctx, n)
     out = _request_features(cands, history, ctx.gap_minutes)
     out = _covisit_features(out, history, ctx)
@@ -227,7 +227,7 @@ def build_features(requests: pd.DataFrame, history: pd.DataFrame, ctx: FeatureCo
 
 
 def e07_first_model(ctx: FeatureContext) -> Recommender:
-    """E07-first lewat `candidates` (untuk memastikan urutannya sama dengan `covisit_model`)."""
+    """E07-first via `candidates` (to check that the order matches `covisit_model`)."""
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
         c = candidates(requests, history, ctx, k)
         return c.rename(columns={"src_pos": "rank"})[["visitorid", "itemid", "rank"]]

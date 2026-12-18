@@ -1,10 +1,10 @@
-"""API FastAPI: `GET /recommend` dan `GET /health` (`docs/DESIGN.md`, API format).
+"""FastAPI app: `GET /recommend` and `GET /health` (`docs/DESIGN.md`, API format).
 
   uvicorn recsys.api.app:app --port 8000
 
-Lokasi data dan model bisa diganti lewat variabel lingkungan `RECSYS_RAW_DIR` (default `data/raw`)
-dan `RECSYS_MODEL` (default `data/models/e08_lgbm.txt`). Tanpa file model, API tetap jalan dengan
-E07-first saja, dan `rerank=true` dijawab 503.
+The data and model locations can be changed with the environment variables `RECSYS_RAW_DIR` (default `data/raw`)
+and `RECSYS_MODEL` (default `data/models/e08_lgbm.txt`). Without a model file the API still runs with
+E07-first only, and `rerank=true` gets a 503.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from recsys.api.service import RecommenderService, load_service
 class Item(BaseModel):
     itemid: int
     rank: int
-    source: str  # echo, covisit, recent, static (sumber kandidat E07-first)
+    source: str  # echo, covisit, recent, static (E07-first candidate source)
 
 
 class RecommendResponse(BaseModel):
@@ -50,7 +50,7 @@ def _load_from_env() -> RecommenderService:
 
 
 def create_app(service: RecommenderService | None = None) -> FastAPI:
-    """`service` diisi untuk tes; tanpa itu artefak dimuat sekali saat startup."""
+    """`service` is set in tests; without it the artefacts are loaded once at startup."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -71,13 +71,13 @@ def create_app(service: RecommenderService | None = None) -> FastAPI:
         request: Request,
         visitorid: int = Query(..., ge=0),
         k: int = Query(10, ge=1),
-        rerank: bool = Query(False, description="E08 untuk pembeli dengan history; lainnya tetap E07-first"),
+        rerank: bool = Query(False, description="E08 for buyers with history; others still get E07-first"),
     ) -> RecommendResponse:
         s: RecommenderService = request.app.state.service
         if k > s.n:
-            raise HTTPException(422, f"k maksimal {s.n} (candidate_n)")
+            raise HTTPException(422, f"k is at most {s.n} (candidate_n)")
         if rerank and not s.reranker_loaded:
-            raise HTTPException(503, "model E08 tidak dimuat")
+            raise HTTPException(503, "E08 model is not loaded")
         r = s.recommend(visitorid, k, rerank)
         return RecommendResponse(visitorid=r.visitorid, model=r.model, reranked=r.reranked,
                                  has_history=r.has_history, pred_ts=r.pred_ts, items=r.items)

@@ -1,24 +1,24 @@
-"""E06 dan E07: kandidat co-visitation (item yang dilihat bersama dalam satu sesi).
+"""E06 and E07: co-visitation candidates (items viewed together in one session).
 
-Tabel co-visitation dibangun sekali dari event semua visitor **sebelum jendela evaluasi**
-(validation: train bersih; test: train bersih + val bersih), jadi tidak ada event pada atau
-sesudah pred_ts yang dipakai. Sesi dipisah dengan jeda yang sama dengan harness
+The co-visitation table is built once from the events of all visitors **before the evaluation window**
+(validation: clean train; test: clean train + clean val), so no event at or
+after pred_ts is used. Sessions are split with the same gap as the harness
 (`session_gap_minutes`).
 
-Untuk tiap sesi: item unik, bobot item = bobot event tertinggi item itu di sesi
-(`weights`), dan hanya `max_session_items` item terakhir yang dipakai. Setiap pasangan
-(a, b) dengan a != b di sesi yang sama menambah skor(a -> b) sebesar bobot b. Dengan
-`normalize=True`, skor dibagi sqrt(sesi(a) * sesi(b)) (cosine), supaya item yang sangat
-populer tidak selalu menang. Untuk tiap item a disimpan `top_m` tetangga terbaik.
+For each session: unique items, item weight = the highest event weight of that item in the session
+(`weights`), and only the last `max_session_items` items are used. Every pair
+(a, b) with a != b in the same session adds the weight of b to score(a -> b). With
+`normalize=True`, the score is divided by sqrt(sessions(a) * sessions(b)) (cosine), so that very
+popular items do not always win. For each item a the best `top_m` neighbours are kept.
 
-Rekomendasi untuk pembeli: seed = `n_seeds` item unik terbaru di history-nya (seed ke-r
-berbobot 1/r); skor(b) = jumlah bobot seed x skor(seed -> b). Pembeli tanpa history
-tidak punya seed, jadi hasilnya sama dengan isian.
+Recommendations for a buyer: seeds = the `n_seeds` latest unique items in their history (the r-th seed
+has weight 1/r); score(b) = sum of seed weight x score(seed -> b). A buyer without history
+has no seeds, so the result equals the fill.
 
-Cara menggabungkan dengan daftar echo E05 (`echo`):
-  "none"        E06: co-visitation, lalu isian
-  "first"       echo E05 dulu (addtocart, lalu view), lalu co-visitation, lalu isian
-  "interleave"  echo dan co-visitation bergantian (echo dulu), lalu isian
+How to combine with the E05 echo list (`echo`):
+  "none"        E06: co-visitation, then the fill
+  "first"       E05 echo first (addtocart, then view), then co-visitation, then the fill
+  "interleave"  echo and co-visitation alternating (echo first), then the fill
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ ECHO_MODES = ("none", "first", "interleave")
 
 
 def sessionize(events: pd.DataFrame, gap_minutes: int) -> pd.Series:
-    """Nomor sesi per baris `events` (urutan indeks asli): sesi baru bila jeda > gap_minutes."""
+    """Session number per row of `events` (original index order): a new session when the gap > gap_minutes."""
     ev = events.sort_values(["visitorid", "timestamp"], kind="stable")
     new = ev.groupby("visitorid")["timestamp"].diff().isna() | (ev["timestamp"].diff() > gap_minutes * 60_000)
     return new.cumsum().reindex(events.index).rename("session")
@@ -48,7 +48,7 @@ def build_covisitation(
     max_session_items: int,
     top_m: int,
 ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
-    """item a -> (tetangga b, skor) terurut menurun, paling banyak top_m tetangga."""
+    """item a -> (neighbours b, scores) in descending order, at most top_m neighbours."""
     ev = events[["visitorid", "itemid", "timestamp"]].copy()
     ev["w"] = events["event"].astype(str).map(weights).fillna(0.0).to_numpy()
     ev["session"] = sessionize(events, gap_minutes)
@@ -70,9 +70,9 @@ def build_covisitation(
 
 
 def covisit_scores(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int, dict[int, list[float]]]:
-    """Per visitor di history: item -> [skor, skor mentah maksimum, jumlah seed, peringkat seed terbaik].
+    """Per visitor in the history: item -> [score, maximum raw score, number of seeds, best seed rank].
 
-    skor = jumlah (skor mentah seed -> item) / peringkat seed; dipakai untuk mengurutkan co-visitation.
+    score = sum of (raw score seed -> item) / seed rank; used to order the co-visitation items.
     """
     h = _latest_first(history).drop_duplicates(["visitorid", "itemid"])
     out = {}
@@ -93,7 +93,7 @@ def covisit_scores(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int
 
 
 def covisit_lists(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int, list[int]]:
-    """Per visitor di history: item hasil co-visitation, skor tertinggi dulu (seri: itemid kecil)."""
+    """Per visitor in the history: co-visitation items, highest score first (ties: smaller itemid)."""
     return {v: [b for b, _ in sorted(sc.items(), key=lambda x: (-x[1][0], x[0]))]
             for v, sc in covisit_scores(history, table, n_seeds).items()}
 
@@ -101,9 +101,9 @@ def covisit_lists(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int,
 def covisit_model(
     table: dict, n_seeds: int, echo: str, fill: Recommender, popularity: Sequence[int]
 ) -> Recommender:
-    """E06 (`echo="none"`) atau E07 (`"first"` / `"interleave"`); sisa slot diisi `fill`, lalu `popularity`."""
+    """E06 (`echo="none"`) or E07 (`"first"` / `"interleave"`); remaining slots are filled from `fill`, then `popularity`."""
     if echo not in ECHO_MODES:
-        raise ValueError(f"echo harus salah satu dari {ECHO_MODES}, dapat {echo!r}")
+        raise ValueError(f"echo must be one of {ECHO_MODES}, got {echo!r}")
     ranking = list(popularity)
 
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
