@@ -138,4 +138,4 @@ def tracker(enabled: bool, run_name: str, tags: dict[str, str] | None = None) ->
         finally:
             sys.stdout = tee.stream
             t.log_text(tee.buffer_.getvalue(), "output.md")
-    print(f"\nRun MLflow: {uri.rstrip('/')}/#/experiments/{exp.experiment_id}/runs/{run.info.run_id}")
+    print(f"\nMLflow run: {uri.rstrip('/')}/#/experiments/{exp.experiment_id}/runs/{run.info.run_id}")
