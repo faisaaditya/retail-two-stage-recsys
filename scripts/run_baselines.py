@@ -1,13 +1,13 @@
-"""Jalankan baseline E00 sampai E03 (dan pembanding E03-purchase) lewat harness evaluasi.
+"""Run baselines E00 to E03 (and the E03-purchase reference) through the evaluation harness.
 
-Popularitas dihitung dari jendela train yang sudah dibersihkan (D3). Setiap baseline
-dievaluasi di validation dan test dengan cutoff awal sesi pembelian; E03-purchase
-memakai cutoff di waktu pembelian pertama dan hanya pembanding.
+Popularity is computed from the cleaned train window (D3). Each baseline is evaluated on
+validation and test with the purchase-session-start cutoff; E03-purchase uses the cutoff at
+the first purchase time and is a reference only.
 
-  validation: history = train bersih + val bersih,        prior = train mentah
-  test:       history = train bersih + val bersih + test, prior = train + val mentah
+  validation: history = clean train + clean val,        prior = raw train
+  test:       history = clean train + clean val + test, prior = raw train + val
 
-Hasil dicetak sebagai Markdown (salin ke docs/experiments.md). MLflow belum dipakai.
+Results are printed as Markdown (copied into docs/experiments.md).
 """
 from __future__ import annotations
 
@@ -34,15 +34,15 @@ from recsys.data.load import load_category_map, load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.harness import evaluate, history_before, make_targets  # noqa: E402
 
-SEED = 42  # E00, seed pertama di DESIGN.md
+SEED = 42  # E00, first seed in DESIGN.md
 K = 10
 SEGMENTS = ["semua", "baru", "kembali", "semua tanpa berat (D3)", "tanpa history", "dengan history"]
 
 
 def echo_ceiling(window: pd.DataFrame, history: pd.DataFrame, cutoff: str) -> tuple[float, float]:
-    """Porsi item yang dibeli yang sudah ada di addtocart/view pembeli sebelum waktu prediksi.
+    """Share of bought items that were already in the buyer's add-to-carts/views before the prediction time.
 
-    Dikembalikan dua cara: rata-rata per pembeli, dan porsi atas semua pasangan (pembeli, item).
+    Returned two ways: mean per buyer, and share over all (buyer, item) pairs.
     """
     targets = make_targets(window, history, cutoff)
     h = history_before(history, targets)

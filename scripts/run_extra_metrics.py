@@ -1,12 +1,12 @@
-"""Metrik tambahan untuk E00 sampai E05 di jendela test (docs/experiments.md, DESIGN.md).
+"""Extra metrics for E00 to E05 on the test window (docs/experiments.md, DESIGN.md).
 
-- MAP@10 per segmen (di samping Recall@10 dan NDCG@10).
-- Coverage@10 atas dua katalog (diputuskan 2026-12-17): utama = item dengan event di train
-  bersih; pembanding = item yang dibeli di train bersih.
-- Long-tail share@10 (APLT): item head = item terpopuler (pembeli unik di train bersih, sama
-  dengan E01) yang mencakup `long_tail_head_percent` (configs/eval.yaml) dari pembelian train.
-- Candidate recall@N dengan N = `candidate_n` (configs/eval.yaml); recall@N per pembeli, definisi D2.
-Pengaturan data sama dengan scripts/run_baselines.py dan run_recent_popularity.py.
+- MAP@10 per segment (next to Recall@10 and NDCG@10).
+- Coverage@10 over two catalogues: main = items with events in clean train; reference = items
+  bought in clean train.
+- Long-tail share@10 (APLT): head items = the most popular items (unique buyers in clean train, as
+  in E01) that cover `long_tail_head_percent` (configs/eval.yaml) of train purchases.
+- Candidate recall@N with N = `candidate_n` (configs/eval.yaml); recall@N per buyer, definition D2.
+Data settings are the same as scripts/run_baselines.py and run_recent_popularity.py.
 """
 from __future__ import annotations
 

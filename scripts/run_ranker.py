@@ -1,17 +1,17 @@
-"""E08: ranker LightGBM LambdaRank di atas kandidat E07-first (docs/experiments.md, docs/DESIGN.md).
+"""E08: LightGBM LambdaRank ranker on top of the E07-first candidates (docs/experiments.md, docs/DESIGN.md).
 
-  python scripts/run_ranker.py val    putaran pertama: latih di jendela label train (2, 4, 6 jendela), banding di validation
-  python scripts/run_ranker.py val2   putaran kedua: ranker hanya untuk pembeli dengan history, grid
-                                      learning rate x minimal baris per daun x jumlah jendela; pilih menurut
-                                      NDCG@10 semua pembeli (seri: Recall@10)
-  python scripts/run_ranker.py test   latih ulang dengan jendela val ikut sebagai jendela label; test sekali
+  python scripts/run_ranker.py val    first round: train on train label windows (2, 4, 6 windows), compare on validation
+  python scripts/run_ranker.py val2   second round: ranker only for buyers with history, grid
+                                      learning rate x min rows per leaf x number of windows; pick by
+                                      NDCG@10 over all buyers (ties: Recall@10)
+  python scripts/run_ranker.py test   retrain with the val window added as a label window; run test once
 
-  --mlflow   catat run ke MLflow (recsys.tracking); di langkah test model E08 ikut disimpan sebagai artefak
+  --mlflow   log the run to MLflow (recsys.tracking); in the test step the E08 model is saved as an artifact
 
-Jendela label (R1-b): jendela 14 hari berurutan mundur dari awal validation. Untuk tiap jendela,
-tabel co-visitation dan popularitas statis dibangun dari train bersih sebelum jendela, dan fitur
-hanya memakai event sebelum pred_ts (features/build.py). Validation dan test memakai pengaturan
-yang sama dengan E07 (scripts/run_covisit.py).
+Label windows (R1-b): consecutive 14-day windows going back from the start of validation. For each
+window, the co-visitation table and static popularity are built from clean train before the window,
+and features use only events before pred_ts (features/build.py). Validation and test use the same
+settings as E07 (scripts/run_covisit.py).
 """
 from __future__ import annotations
 
@@ -47,13 +47,13 @@ from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 
 DAY_MS = 86_400_000
 K = 10
-WINDOW_GRID = (2, 4, 6)  # jumlah jendela label yang dihitung berdampingan di validation
+WINDOW_GRID = (2, 4, 6)  # numbers of label windows compared side by side on validation
 LR_GRID = (0.05, 0.02)  # putaran kedua (experiments.md, E08)
 MIN_DATA_GRID = (50, 200)
 
 
 class Setup:
-    """Data bersama untuk semua jendela."""
+    """Data shared by every window."""
 
     def __init__(self, raw_dir: Path):
         ev = load_events(raw_dir)
@@ -83,7 +83,7 @@ class Setup:
         return add_labels(feats, targets), targets
 
     def train_window(self, j: int, window_days: int, history_only: bool = False) -> pd.DataFrame:
-        """Jendela label ke-j (1 = tepat sebelum validation), hanya grup dengan positif."""
+        """Label window j (1 = right before validation), only groups with a positive."""
         we = self.val_start - (j - 1) * window_days * DAY_MS
         ws = we - window_days * DAY_MS
         ts = self.ctrain["timestamp"]
@@ -106,10 +106,10 @@ class Setup:
 
 
 def final_booster(s: Setup, rc: dict):
-    """Ranker E08 untuk test: jendela val + n_windows jendela train, test_boost_round ronde (configs/ranker.yaml)."""
+    """E08 ranker for test: val window + n_windows train windows, test_boost_round rounds (configs/ranker.yaml)."""
     rounds = int(rc["test_boost_round"])
     if rounds < 1:
-        raise SystemExit("test_boost_round di configs/ranker.yaml belum diisi (iterasi terbaik di validation)")
+        raise SystemExit("test_boost_round is not set in configs/ranker.yaml (best iteration on validation)")
     nw = int(rc["n_windows"])
     print(f"Jendela label: val + {nw} jendela train, {rounds} ronde:")
     vs = s.eval_setup("val")
@@ -156,15 +156,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["val", "val2", "test"])
     ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
-    ap.add_argument("--mlflow", action="store_true", help="catat run ke MLflow (MLFLOW_TRACKING_URI)")
+    ap.add_argument("--mlflow", action="store_true", help="log the run to MLflow (MLFLOW_TRACKING_URI)")
     args = ap.parse_args()
     with tracker(args.mlflow, f"run_ranker {args.step}", {"script": "run_ranker.py", "step": args.step}) as t:
         run_step(args, t)
 
 
 def log_results(t: NullTracker, results: dict, booster=None) -> None:
-    """Satu run anak MLflow per model: metrik K = 10 per segmen. Bila `booster` diberikan (langkah test),
-    model E08 disimpan di run anak E08 sebagai artefak `model/e08_booster.txt` (format teks LightGBM)."""
+    """One MLflow child run per model: K = 10 metrics per segment. If `booster` is given (test step),
+    the E08 model is saved in the E08 child run as the artifact `model/e08_booster.txt` (LightGBM text format).
+    """
     for name, (_, s) in results.items():
         with t.child(name):
             t.log_metrics(summary_metrics(s))

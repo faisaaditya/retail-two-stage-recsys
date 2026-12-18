@@ -1,10 +1,10 @@
-"""Rincian waktu satu request `/recommend` per tahap, di dalam proses (tanpa HTTP); tidak mengubah apa pun.
+"""Time per stage of one `/recommend` request, in-process (no HTTP); changes nothing.
 
-  python scripts/profile_rerank.py --visitors 30          # sekitar 1 menit (memuat data seperti API)
+  python scripts/profile_rerank.py --visitors 30          # about 1 minute (loads data like the API)
   python scripts/profile_rerank.py --visitors 30 --cprofile
 
-Visitor dengan history diambil acak dengan seed tetap. Tahap E08 mengikuti `build_features` lalu
-`rank_frame`; tahap E07-first mengikuti `candidates` dengan k = 10. Angka = median dan p95 per tahap (ms).
+Visitors with history are drawn at random with a fixed seed. The E08 stages follow `build_features`,
+then `rank_frame`; the E07-first stages follow `candidates` with k = 10. Numbers = median and p95 per stage (ms).
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def stages(s, v: int) -> dict[str, float]:
     req = pd.DataFrame({"visitorid": [v], "pred_ts": [s.now_ms]})
     hist = s.history(v)
     t0 = mark("history lookup", t0)
-    # E07-first (k = 10), dipecah sama seperti candidates()
+    # E07-first (k = 10), split the same way as candidates()
     echo_lists(hist)
     t0 = mark("E07: echo", t0)
     covisit_scores(hist, s.ctx.table, s.ctx.n_seeds)
@@ -49,7 +49,7 @@ def stages(s, v: int) -> dict[str, float]:
     t0 = mark("E07: popularitas 7 hari (fill)", t0)
     build.candidates(req, hist, s.ctx, 10)
     t0 = mark("E07: candidates() utuh, k=10", t0)
-    # E08: build_features dengan n = candidate_n, lalu ranker
+    # E08: build_features with n = candidate_n, then the ranker
     t1 = clock()
     cands = build.candidates(req, hist, s.ctx, s.n)
     t0 = mark("E08: kandidat (n=200)", t0)
@@ -78,12 +78,12 @@ def main() -> None:
     ap.add_argument("--model", type=Path, default=ROOT / "data" / "models" / "e08_lgbm.txt")
     ap.add_argument("--visitors", type=int, default=30)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--cprofile", action="store_true", help="juga cetak 25 fungsi teratas (cumulative) untuk E08")
+    ap.add_argument("--cprofile", action="store_true", help="also print the top 25 functions (cumulative) for E08")
     args = ap.parse_args()
     t0 = time.time()
     s = load_service(args.raw_dir, args.model)
     if s.booster is None:
-        raise SystemExit(f"model E08 tidak ada di {args.model}")
+        raise SystemExit(f"E08 model not found at {args.model}")
     print(f"Layanan dimuat dalam {time.time() - t0:.0f} s")
     ids = s.events["visitorid"].drop_duplicates().sample(n=args.visitors, random_state=args.seed).tolist()
     stages(s, ids[0])  # pemanasan

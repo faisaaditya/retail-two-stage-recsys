@@ -1,11 +1,11 @@
-"""Demo HTML statis (demo/index.html): pembeli test, history, dan top-10 E07-first vs E08.
+"""Static HTML demo (demo/index.html): test buyers, their history, and the top-10 of E07-first vs E08.
 
-  python scripts/make_demo.py            # sekitar 10 menit bila model E08 belum tersimpan
+  python scripts/make_demo.py            # about 10 minutes if the E08 model is not saved yet
 
-Pengaturan data, kandidat, dan ranker sama dengan `python scripts/run_ranker.py test`
-(configs/ranker.yaml). Model E08 disimpan di data/models/e08_lgbm.txt (tidak di-commit) dan
-dipakai ulang pada run berikutnya. Pembeli dipilih dengan seed tetap dari beberapa kelompok
-(recsys.report.GROUPS), termasuk contoh yang gagal.
+Data, candidate and ranker settings are the same as `python scripts/run_ranker.py test`
+(configs/ranker.yaml). The E08 model is saved to data/models/e08_lgbm.txt (not committed) and
+reused on later runs. Buyers are picked with a fixed seed from several groups
+(recsys.report.GROUPS), failures included.
 """
 from __future__ import annotations
 

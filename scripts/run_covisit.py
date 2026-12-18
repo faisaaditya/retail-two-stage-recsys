@@ -1,12 +1,12 @@
-"""E06 dan E07: kandidat co-visitation (docs/experiments.md).
+"""E06 and E07: co-visitation candidates (docs/experiments.md).
 
-  python scripts/run_covisit.py val    grid E06 di validation, cetak parameter terpilih; E07 dua cara gabung
-  python scripts/run_covisit.py test   E05, E06, E07 (dua cara gabung) di test dengan configs/covisit.yaml
+  python scripts/run_covisit.py val    E06 grid on validation, print the chosen parameters; E07 with both merge modes
+  python scripts/run_covisit.py test   E05, E06, E07 (both merge modes) on test with configs/covisit.yaml
 
-  --mlflow   catat run ke MLflow (recsys.tracking; butuh requirements-mlflow.txt dan server MLflow)
+  --mlflow   log the run to MLflow (recsys.tracking; needs requirements-mlflow.txt and an MLflow server)
 
-Tabel co-visitation dari event sebelum jendela evaluasi: validation = train bersih,
-test = train bersih + val bersih. Isian = E04 (popularitas bergulir, configs/popularity.yaml).
+The co-visitation table comes from events before the evaluation window: validation = clean train,
+test = clean train + clean val. Fill = E04 (rolling popularity, configs/popularity.yaml).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def load_covisit_config() -> dict[str, int]:
             "n_seeds", "top_m", "max_session_items"]
     missing = [k for k in keys if k not in cfg]
     if missing:
-        raise KeyError(f"configs/covisit.yaml tidak punya {missing}")
+        raise KeyError(f"configs/covisit.yaml is missing {missing}")
     return cfg
 
 
@@ -97,14 +97,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["val", "test"])
     ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
-    ap.add_argument("--mlflow", action="store_true", help="catat run ke MLflow (MLFLOW_TRACKING_URI)")
+    ap.add_argument("--mlflow", action="store_true", help="log the run to MLflow (MLFLOW_TRACKING_URI)")
     args = ap.parse_args()
     with tracker(args.mlflow, f"run_covisit {args.step}", {"script": "run_covisit.py", "step": args.step}) as t:
         run_step(args, t)
 
 
 def log_results(t: NullTracker, results: dict, candidate_n: int) -> None:
-    """Satu run anak MLflow per model: metrik K = 10 dan candidate recall@N per segmen."""
+    """One MLflow child run per model: K = 10 metrics and candidate recall@N per segment."""
     for name, (_, s, _, s_n) in results.items():
         with t.child(name):
             t.log_metrics({**summary_metrics(s), **summary_metrics(s_n, [f"recall@{candidate_n}"])})

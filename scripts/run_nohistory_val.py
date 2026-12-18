@@ -1,16 +1,16 @@
-"""Poin 5: pembeli tanpa history, diukur di VALIDATION saja (docs/experiments.md, "Pembeli tanpa history").
+"""Point 5: buyers without history, measured on VALIDATION only (docs/experiments.md, buyers without history).
 
   python scripts/run_nohistory_val.py
 
-Test tidak dipakai. Skrip ini tidak memilih atau mengubah model; ia mengukur empat hal untuk pembeli
-validation tanpa event sebelum waktu prediksi (D1: awal sesi pembelian):
-  1. E07-first dengan waktu prediksi sekarang (harus sama dengan experiments.md: 0,0499 / 0,1212);
-  2. isi sesi pembelian sebelum pembelian pertama (berapa pembeli punya event, berapa yang item
-     pertamanya adalah item yang dibeli);
-  3. pembanding opsi B (ditunda): waktu prediksi digeser ke sesudah 1 atau 3 event pertama sesi
-     pembelian, dengan dan tanpa echo. Ini BUKAN protokol evaluasi resmi; D1 tidak berubah;
-  4. batas atas satu daftar yang sama untuk semua pembeli (top-10 dan top-200 item yang paling banyak
-     dibeli segmen ini, memakai label; hanya batas atas, bukan model).
+Test is not used. This script does not choose or change a model; it measures four things for
+validation buyers with no event before the prediction time (D1: start of the purchase session):
+  1. E07-first at the current prediction time (must match experiments.md: 0.0499 / 0.1212);
+  2. what the purchase session holds before the first purchase (how many buyers have events, and
+     for how many the first item is the bought item);
+  3. reference for option B (deferred): the prediction time moved to after the first 1 or 3 events of
+     the purchase session, with and without echo. This is NOT the official evaluation protocol; D1 is unchanged;
+  4. upper bound of one shared list for every buyer (top-10 and top-200 items most bought by this
+     segment, using labels; an upper bound only, not a model).
 """
 from __future__ import annotations
 
@@ -46,13 +46,13 @@ def main() -> None:
 
     ev = load_events(args.raw_dir)
     cfg = read_simple_yaml(CONFIG_DIR / "split.yaml")
-    train, val, _, _ = temporal_split(ev, cfg["val_days"], cfg["test_days"])  # test dibuang di sini
+    train, val, _, _ = temporal_split(ev, cfg["val_days"], cfg["test_days"])  # test is dropped here
     ctrain, cval, _ = clean_split(train, val, val.iloc[:0], load_max_events())
     static = item_popularity(ctrain)
     gap = load_session_gap_minutes()
     cc = load_covisit_config()
     days = read_simple_yaml(CONFIG_DIR / "popularity.yaml")["recent_days"] or None
-    window, history = cval, pd.concat([ctrain, cval])  # sama dengan run_covisit.py val
+    window, history = cval, pd.concat([ctrain, cval])  # same as run_covisit.py val
     fill = recent_popularity(history, days, static)
     w = intent_weights(cc) if cc["intent_weights"] else UNIFORM
     tab = build_covisitation(ctrain, gap_minutes=gap, weights=w, normalize=bool(cc["cosine"]),
@@ -81,14 +81,14 @@ def main() -> None:
 
     report("awal sesi pembelian (D1)", targets)
 
-    # Event sesi pembelian sebelum pembelian pertama.
+    # Purchase-session events before the first purchase.
     t = targets[targets["visitorid"].isin(nohist)]
     s = history.merge(t[["visitorid", "pred_ts", "first_purchase_ts", "relevant"]], on="visitorid")
     s = s[(s["timestamp"] >= s["pred_ts"]) & (s["timestamp"] < s["first_purchase_ts"])]
     s = s.sort_values(["visitorid", "timestamp"], kind="stable")
     s["k"] = s.groupby("visitorid").cumcount()
     for n in (1, 3):
-        last_ts = s[s["k"] < n].groupby("visitorid")["timestamp"].max() + 1  # n event pertama, atau semua bila kurang
+        last_ts = s[s["k"] < n].groupby("visitorid")["timestamp"].max() + 1  # first n events, or all if fewer
         tg = targets.copy()
         shifted = tg["visitorid"].map(last_ts).fillna(tg["pred_ts"])
         tg["pred_ts"] = np.minimum(shifted, tg["first_purchase_ts"]).astype("int64")
