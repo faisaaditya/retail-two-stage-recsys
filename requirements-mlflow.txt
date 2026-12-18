@@ -1,0 +1,6 @@
+# Pencatatan eksperimen ke MLflow, opsional (keputusan F1 dan F7, 2026-12-17; docs/setup.md, "MLflow").
+# Hanya untuk `--mlflow` di scripts/run_covisit.py dan scripts/run_ranker.py. Image API dan CI tidak memakai file ini.
+# mlflow-skinny = klien saja (tanpa server, UI, SQL): menambah 28 paket, sekitar 18 MB.
+# Servernya service `mlflow` di docker-compose.yml (Dockerfile.mlflow, paket mlflow penuh, versi sama).
+-r requirements.txt
+mlflow-skinny==3.18.2

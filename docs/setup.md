@@ -10,6 +10,7 @@ Every change to the development environment for this project is written here.
 | 2026-12-17 | `pip install lightgbm==4.6.0 scipy==1.18.1` (dipin di `requirements.txt`); numpy, pandas tidak berubah. Versi 4.6.0 dipilih karena lightgbm 4.7.0 wajib menarik paket ketiga (`narwhals`), sedangkan 4.6.0 hanya butuh numpy dan scipy (dicek dengan `pip install --dry-run`). | Ranker E08: LightGBM LambdaRank (keputusan R3-b, `DESIGN.md`, Rancangan ranker) |
 | 2026-12-17 | `pip install fastapi==0.168.1 uvicorn==0.58.0` (dipin di `requirements.txt`) dan `httpx2==2.18.1` (dipin di `requirements-dev.txt`, hanya untuk tes). Paket ikutan: starlette 1.10.0, pydantic 2.14.4, pydantic_core 2.50.5, anyio 4.16.0, annotated-doc 0.0.7, annotated-types 0.8.0, typing-inspection 0.4.5, opentelemetry-api 1.46.2 (fastapi); click 8.5.1, h11 0.16.0 (uvicorn); httpcore2 2.18.1, truststore 0.10.5, idna 3.22 (httpx2). numpy, pandas, lightgbm, scipy tidak berubah. Tanpa extra `[standard]`. Semua versi fastapi yang dicek (0.160.0 sampai 0.168.1) wajib menarik `opentelemetry-api` (paket kecil, murni Python), jadi tetap dipakai versi terbaru. httpx 0.29.0 sempat dipasang lalu dicopot (bersama httpcore dan certifi) karena TestClient menandainya deprecated; penggantinya httpx2, jumlah paketnya sama (dicek dengan `pip install --dry-run` dan `pip check`). httpx2 dan opentelemetry-api disetujui pemilik proyek 2026-12-17. | Langkah 1 serving: API FastAPI `/recommend` dan `/health` (`src/recsys/api/`) |
 | 2026-12-17 | Docker Engine dipasang di WSL Ubuntu oleh pemilik proyek (sudo, repo apt resmi Docker, `docker.sources`): docker-ce 5:29.10.2-1~ubuntu.24.04~noble, docker-ce-cli 5:29.10.2-1~ubuntu.24.04~noble, docker-ce-rootless-extras 5:29.10.2-1~ubuntu.24.04~noble, containerd.io 2.4.3-1~ubuntu.24.04~noble, docker-compose-plugin 5.8.1-1~ubuntu.24.04~noble; buildx dari paket docker-buildx-plugin. `docker info`: Ubuntu 24.04.5 LTS, server 29.10.2. Sisa integrasi Docker Desktop masih ada (lihat bagian Docker Engine di bawah): CLI masih memuat plugin compose v5.7.0 dan buildx milik Docker Desktop. | Keputusan 2026-12-17: Docker Engine di dalam WSL, bukan Docker Desktop, supaya Windows dan Linux terpisah |
+| 2026-12-17 | `pip install mlflow-skinny==3.18.2` (dipin di `requirements-mlflow.txt`, terpisah dari `requirements.txt`). Paket ikutan (28 termasuk mlflow-skinny): cachetools 7.3.6, certifi 2026.11.20, cffi 2.1.1, charset-normalizer 3.5.3, cloudpickle 3.1.3, cryptography 51.0.1, databricks-sdk 0.178.0, gitdb 4.0.12, GitPython 3.2.1, google-auth 2.63.7, importlib_metadata 10.2.0, lazy-importer 0.1.0, opentelemetry-proto 1.46.2, opentelemetry-sdk 1.46.2, opentelemetry-semantic-conventions 0.67b2, protobuf 7.37.0, pyasn1 0.6.5, pyasn1_modules 0.4.2, pycparser 3.12, python-dotenv 1.2.4, python-multipart 0.0.36, PyYAML 6.0.5, requests 2.34.2, smmap 5.0.3, sqlparse 0.6.1, urllib3 2.8.1, zipp 4.1.2. Tidak ada paket lama yang berubah versi; `pip check` bersih. Skinny dipilih daripada `mlflow` penuh: penuh menambah 63 paket (sekitar 189 MB, antara lain pyarrow, scikit-learn, narwhals), skinny 28 paket (sekitar 18 MB); dicek dengan `pip install --dry-run`. | Pencatatan eksperimen ke MLflow (keputusan F1 sampai F7, 2026-12-17; bagian MLflow di bawah) |
 
 Notes:
 - No GPU needed for this project (CPU is enough for item-kNN, ALS/BPR and LightGBM at this data size).
@@ -17,7 +18,7 @@ Notes:
 - Notebook dijalankan dengan Jupyter dari `~/venvs/ai` (sudah ada) memakai kernel `ecomrec`, jadi Jupyter tidak dipasang ulang di `ecomrec`:
   `JUPYTER_PATH=~/venvs/ecomrec/share/jupyter ~/venvs/ai/bin/jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.kernel_name=ecomrec notebooks/01_eda.ipynb`
   (VS Code cukup memilih interpreter `~/venvs/ecomrec/bin/python`.)
-- MLflow belum dipasang (keputusan 2026-12-17); dipasang nanti saat eksperimen mulai banyak, dan pemasangannya dicatat di tabel di atas.
+- MLflow dipasang 2026-12-17 sebagai opsi (bagian MLflow di bawah). Tanpa `--mlflow`, skrip dan tes tidak membutuhkannya.
 
 ## Docker Engine di WSL Ubuntu (keputusan 2026-12-17, dipasang 2026-12-17)
 
@@ -153,4 +154,35 @@ curl localhost:8000/health
 curl "localhost:8000/recommend?visitorid=2656&k=5&rerank=true"
 docker compose logs -f api
 docker compose down
+```
+
+## MLflow (opsional, keputusan F1 sampai F7, 2026-12-17)
+
+File: `requirements-mlflow.txt`, `Dockerfile.mlflow`, service `mlflow` di `docker-compose.yml`, `src/recsys/tracking.py`, opsi `--mlflow` di `scripts/run_covisit.py` dan `scripts/run_ranker.py`, `tests/test_tracking.py`.
+
+- **Keputusan F1 sampai F7 (disetujui pemilik proyek 2026-12-17):**
+  - F1: di venv hanya klien `mlflow-skinny` 3.18.2 (tanpa server, UI, dan SQL);
+  - F2: server di service `mlflow` di `docker-compose.yml`, dengan `profiles: [mlflow]`, image sendiri dari `python:3.12-slim` + `mlflow==3.18.2`;
+  - F3: data run di `./mlruns/` (sudah di `.gitignore`);
+  - F4: hanya E07 dan E08 test yang dijalankan ulang dengan pencatatan; E00 sampai E06 tetap hanya di `experiments.md`;
+  - F5: booster E08 dicatat sebagai artefak;
+  - F6: API tetap memuat model dari file (`data/models/e08_lgbm.txt`); memuat dari MLflow ditunda;
+  - F7: pin di `requirements-mlflow.txt` terpisah, jadi image API dan CI tetap tanpa MLflow.
+- **Tanpa `--mlflow`** skrip berjalan seperti sebelumnya: `NullTracker` tidak melakukan apa pun dan `mlflow` tidak di-import (dicek di `tests/test_tracking.py`). Tes tidak butuh MLflow.
+- **Isi satu run** (eksperimen `retail-two-stage-recsys`):
+  - run induk `run_covisit test` atau `run_ranker test`, dengan tag `script` dan `step`;
+  - parameter: semua nilai di `configs/*.yaml`, dengan nama `file.key` (mis. `ranker.learning_rate`, `eval.candidate_n`);
+  - artefak: file config di `configs/`, dan keluaran skrip (tabel Markdown yang sama dengan yang dicetak) di `output.md`;
+  - satu run anak per model (tag `model`), dengan metrik per segmen. Nama metrik `metrik/segmen`, karena MLflow tidak menerima `@` dan tanda kurung: `recall_at_10/semua`, `ndcg_at_10/dengan_history`, `map_at_10/semua_tanpa_berat_D3`, `tanpa_rekomendasi/baru`, `buyers/kembali`; run_covisit juga mencatat `recall_at_200/<segmen>` (candidate recall);
+  - di `run_ranker.py test`, run anak E08 menyimpan booster sebagai artefak `model/e08_booster.txt` (format teks LightGBM, sama dengan yang dimuat API).
+- **Server:** `mlflow server` dengan backend SQLite `mlruns/mlflow.db` dan artefak di `mlruns/artifacts/` (diproksi server, jadi klien cukup tahu URL server). Port hanya di `127.0.0.1:5000` karena server tidak punya login. Container berjalan sebagai user host (`${UID:-1000}:${GID:-1000}`) supaya file di `mlruns/` tidak milik root. Image `retail-recsys-mlflow:3.18.2` berukuran 1,3 GB (paket `mlflow` penuh); tidak dipakai API.
+- **URL server klien:** `MLFLOW_TRACKING_URI`, default `http://127.0.0.1:5000`. Cetakan URL run bawaan mlflow dimatikan (`MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT=1`) supaya `output.md` sama dengan keluaran tanpa `--mlflow`; skrip mencetak satu baris `Run MLflow: <url>` di akhir.
+
+```bash
+pip install -r requirements-mlflow.txt                  # sekali; klien mlflow-skinny di venv
+mkdir -p mlruns                                          # sebelum start pertama, supaya milik user, bukan root
+docker compose --profile mlflow up -d --build mlflow     # server; UI di http://localhost:5000
+python scripts/run_covisit.py test --mlflow              # E05 sampai E07 (sekitar 1,5 menit)
+python scripts/run_ranker.py test --mlflow               # E07-first dan E08, booster sebagai artefak (sekitar 10 menit)
+docker compose --profile mlflow down
 ```

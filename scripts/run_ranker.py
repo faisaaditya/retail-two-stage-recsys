@@ -6,6 +6,8 @@
                                       NDCG@10 semua pembeli (seri: Recall@10)
   python scripts/run_ranker.py test   latih ulang dengan jendela val ikut sebagai jendela label; test sekali
 
+  --mlflow   catat run ke MLflow (recsys.tracking); di langkah test model E08 ikut disimpan sebagai artefak
+
 Jendela label (R1-b): jendela 14 hari berurutan mundur dari awal validation. Untuk tiap jendela,
 tabel co-visitation dan popularitas statis dibangun dari train bersih sebelum jendela, dan fitur
 hanya memakai event sebelum pred_ts (features/build.py). Validation dan test memakai pengaturan
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -40,6 +43,7 @@ from recsys.features.build import FEATURES, FeatureContext, build_features, e07_
 from recsys.ranker.lgbm import (  # noqa: E402
     add_labels, keep_groups_with_positive, params_from_config, ranker_model, train_ranker,
 )
+from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 
 DAY_MS = 86_400_000
 K = 10
@@ -152,7 +156,26 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["val", "val2", "test"])
     ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
+    ap.add_argument("--mlflow", action="store_true", help="catat run ke MLflow (MLFLOW_TRACKING_URI)")
     args = ap.parse_args()
+    with tracker(args.mlflow, f"run_ranker {args.step}", {"script": "run_ranker.py", "step": args.step}) as t:
+        run_step(args, t)
+
+
+def log_results(t: NullTracker, results: dict, booster=None) -> None:
+    """Satu run anak MLflow per model: metrik K = 10 per segmen. Bila `booster` diberikan (langkah test),
+    model E08 disimpan di run anak E08 sebagai artefak `model/e08_booster.txt` (format teks LightGBM)."""
+    for name, (_, s) in results.items():
+        with t.child(name):
+            t.log_metrics(summary_metrics(s))
+            if booster is not None and name == "E08" and t.enabled:
+                with tempfile.TemporaryDirectory() as d:
+                    path = Path(d) / "e08_booster.txt"
+                    booster.save_model(str(path))
+                    t.log_artifact(path, "model")
+
+
+def run_step(args, t: NullTracker) -> None:
     t0 = time.time()
     rc = read_simple_yaml(CONFIG_DIR / "ranker.yaml")
     params = params_from_config(rc)
@@ -228,6 +251,7 @@ def main() -> None:
         print()
         report(results, "E07-first")
         importance(b)
+    log_results(t, results, b if args.step == "test" else None)
     print(f"\n_Selesai dalam {time.time() - t0:.0f} s._")
 
 

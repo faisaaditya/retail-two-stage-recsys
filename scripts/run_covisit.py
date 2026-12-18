@@ -3,6 +3,8 @@
   python scripts/run_covisit.py val    grid E06 di validation, cetak parameter terpilih; E07 dua cara gabung
   python scripts/run_covisit.py test   E05, E06, E07 (dua cara gabung) di test dengan configs/covisit.yaml
 
+  --mlflow   catat run ke MLflow (recsys.tracking; butuh requirements-mlflow.txt dan server MLflow)
+
 Tabel co-visitation dari event sebelum jendela evaluasi: validation = train bersih,
 test = train bersih + val bersih. Isian = E04 (popularitas bergulir, configs/popularity.yaml).
 """
@@ -27,6 +29,7 @@ from recsys.data.load import load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.compare import paired_bootstrap  # noqa: E402
 from recsys.evaluation.harness import evaluate, load_candidate_n, load_session_gap_minutes  # noqa: E402
+from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 
 K = 10
 SEGMENTS = ["semua", "baru", "kembali", "semua tanpa berat (D3)", "tanpa history", "dengan history"]
@@ -94,8 +97,20 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["val", "test"])
     ap.add_argument("--raw-dir", type=Path, default=ROOT / "data" / "raw")
+    ap.add_argument("--mlflow", action="store_true", help="catat run ke MLflow (MLFLOW_TRACKING_URI)")
     args = ap.parse_args()
+    with tracker(args.mlflow, f"run_covisit {args.step}", {"script": "run_covisit.py", "step": args.step}) as t:
+        run_step(args, t)
 
+
+def log_results(t: NullTracker, results: dict, candidate_n: int) -> None:
+    """Satu run anak MLflow per model: metrik K = 10 dan candidate recall@N per segmen."""
+    for name, (_, s, _, s_n) in results.items():
+        with t.child(name):
+            t.log_metrics({**summary_metrics(s), **summary_metrics(s_n, [f"recall@{candidate_n}"])})
+
+
+def run_step(args, t: NullTracker) -> None:
     t0 = time.time()
     ev = load_events(args.raw_dir)
     cfg = read_simple_yaml(CONFIG_DIR / "split.yaml")
@@ -146,6 +161,7 @@ def main() -> None:
     results = run(models, window, history, prior, candidate_n)
     print_results(results, candidate_n)
     print_bootstrap(results, "E05", candidate_n)
+    log_results(t, results, candidate_n)
     print(f"\n_Selesai dalam {time.time() - t0:.0f} s._")
 
 

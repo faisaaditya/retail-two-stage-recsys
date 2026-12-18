@@ -108,7 +108,7 @@ Paired bootstrap differences (95% CI):
 
 ## Run it
 
-WSL Ubuntu 24.04, Python 3.12. Dependencies are pinned in `requirements*.txt`: numpy, pandas, lightgbm 4.6.0, scipy, fastapi and uvicorn, plus pytest and httpx2 for tests.
+WSL Ubuntu 24.04, Python 3.12. Dependencies are pinned in `requirements*.txt`: numpy, pandas, lightgbm 4.6.0, scipy, fastapi and uvicorn, plus pytest and httpx2 for tests, and optionally mlflow-skinny (`requirements-mlflow.txt`).
 
 ```bash
 python3 -m venv ~/venvs/ecomrec
@@ -132,6 +132,16 @@ python scripts/run_covisit.py val               # E06/E07: choose co-visitation 
 python scripts/run_covisit.py test              #          then test once
 python scripts/run_ranker.py val2               # E08: choose windows and hyperparameters on validation
 python scripts/run_ranker.py test               #      then test once (about 10 minutes)
+```
+
+Optional MLflow logging (`--mlflow` on `run_covisit.py` and `run_ranker.py`; without it nothing is imported, and tests and the API image do not need MLflow). Each run logs all config values as parameters, the printed tables as `output.md`, one child run per model with per-segment metrics, and in `run_ranker.py test` the E08 booster as an artifact. Details: `docs/setup.md`, MLflow.
+
+```bash
+pip install -r requirements-mlflow.txt                  # mlflow-skinny client only
+mkdir -p mlruns
+docker compose --profile mlflow up -d --build mlflow     # MLflow server, UI at http://localhost:5000, data in ./mlruns
+python scripts/run_ranker.py test --mlflow
+docker compose --profile mlflow down
 ```
 
 Demo: a static HTML page (`demo/index.html`, about 70 KB, no JavaScript and no external files). It shows 12 test buyers, two per group, picked with a fixed seed and including failures. For each buyer you see the events before the visit, and the top-10 of E07-first and E08 with bought items marked:
@@ -186,6 +196,7 @@ src/recsys/candidates/    baselines, rolling popularity, co-visitation
 src/recsys/features/      E07-first candidates and ranker features, point-in-time categories
 src/recsys/ranker/        LightGBM LambdaRank training and reranking
 src/recsys/report.py      demo page: buyer selection and HTML rendering
+src/recsys/tracking.py    optional MLflow logging for the experiment scripts (--mlflow)
 src/recsys/api/           FastAPI app (/recommend, /health) and the serving wrapper around E07-first / E08
 tests/                    pytest on synthetic data, including leakage tests
 notebooks/01_eda.ipynb    events per day, events per visitor
@@ -199,7 +210,7 @@ docs/                     research, PRD, design, experiment log, setup notes
 - Hashed item properties, so content features are limited to the category.
 - Bot filtering is a heuristic.
 - Most test buyers have no history.
-- Experiments are logged in Markdown; MLflow is not set up yet.
+- Experiments are logged in Markdown (`docs/experiments.md`). MLflow logging is optional and covers only the E07 and E08 test runs; the API still loads the model from a file, not from MLflow.
 
 **Next steps:**
 - Better candidates for buyers without history.
