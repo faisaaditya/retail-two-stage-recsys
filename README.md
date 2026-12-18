@@ -14,7 +14,7 @@ Live demo: https://faisaaditya.github.io/retail-two-stage-recsys/demo/
 
 With the main model, 31.0% of the 1,057 test buyers find at least one product they went on to buy in their top 10 (68.9% of buyers with earlier visits, 4.7% of buyers without).
 
-Test window: the last 14 days of the data, 1,057 buyers, each model run once after it was chosen on validation. Contents: [How it works](#how-it-works) · [What we found](#what-we-found) · [Run it](#run-it) · [Serve it](#serve-it) · [Full results](#full-results) · [Layout](#layout) · [Limitations](#limitations-and-next-steps) · [Docs](#docs)
+Test window: the last 14 days of the data, 1,057 buyers, each model run once after it was chosen on validation. Contents: [How it works](#how-it-works) · [What we found](#what-we-found) · [Run it](#run-it) · [Serve it](#serve-it) · [Full results](#full-results) · [Layout](#layout) · [Why I built this](#why-i-built-this) · [Limitations](#limitations-and-next-steps) · [Docs](#docs)
 
 ## How it works
 
@@ -34,7 +34,7 @@ The rule-based candidate list is the main model. It puts the visitor's own add-t
 
 The LightGBM reranker (LambdaRank, 28 features) reorders the same 200 candidates. It is trained on four 14-day windows at the end of the training data and is used only for visitors with earlier events.
 
-The data is the RetailRocket dataset ([Kaggle `retailrocket/ecommerce-dataset`](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset)): 2,756,101 events from 1,407,580 visitors over 139 days (2015-05-03 to 2015-09-18). 96.67% of events are views, 2.52% add-to-carts and 0.81% purchases. Item properties other than the category are hashed. The data is not in this repository.
+The data is the RetailRocket dataset ([Kaggle `retailrocket/ecommerce-dataset`](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset)): 2,756,101 events from 1,407,580 visitors over 139 days (2015-05-03 to 2015-09-18). 96.67% of events are views, 2.52% add-to-carts and 0.81% purchases. Item properties other than the category are hashed. The data is not in this repository. The dataset is licensed CC BY-NC-SA 4.0 by its publisher ([Kaggle page](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset)).
 
 Evaluation rules (full version in [docs/DESIGN.md](docs/DESIGN.md), Evaluation standard):
 
@@ -224,3 +224,5 @@ Next steps:
 ## License
 
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (Attribution-NonCommercial-ShareAlike 4.0 International). Full text: [LICENSE](LICENSE).
+
+The RetailRocket dataset is not part of this repository and is not covered by its LICENSE file; its publisher licenses it separately under CC BY-NC-SA 4.0 ([Kaggle `retailrocket/ecommerce-dataset`](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset)), the same license as this repository.
