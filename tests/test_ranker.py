@@ -1,4 +1,4 @@
-"""Tes modul ranker E08: label, filter grup, urutan skor, dan pelatihan LambdaRank kecil."""
+"""Tests for the E08 ranker module: labels, group filter, score order, and a small LambdaRank training."""
 import numpy as np
 import pandas as pd
 
@@ -7,7 +7,7 @@ from recsys.ranker.lgbm import add_labels, keep_groups_with_positive, rank_frame
 
 
 def frame(rows):
-    """rows: (visitorid, itemid, src_pos, nilai fitur pertama); fitur lain 0."""
+    """rows: (visitorid, itemid, src_pos, value of the first feature); other features 0."""
     df = pd.DataFrame(rows, columns=["visitorid", "itemid", "src_pos", FEATURES[0]])
     df["pred_ts"] = 0
     for f in FEATURES[1:]:
@@ -38,7 +38,7 @@ class Const:
 def test_rank_frame_orders_by_score_then_candidate_position():
     f = frame([(1, 10, 1, 0), (1, 11, 2, 0), (1, 12, 3, 0), (2, 20, 1, 0)])
     out = rank_frame(f, Const([0.1, 0.5, 0.5, 0.0]), k=2)
-    assert out[out["visitorid"] == 1]["itemid"].tolist() == [11, 12]  # seri 0,5: posisi E07-first kecil dulu
+    assert out[out["visitorid"] == 1]["itemid"].tolist() == [11, 12]  # tie at 0,5: smaller E07-first position first
     assert out[out["visitorid"] == 2]["rank"].tolist() == [1]
 
 
@@ -62,7 +62,7 @@ def test_history_only_keeps_e07_order_without_history():
     f = frame([(1, 10, 1, 0), (1, 11, 2, 0), (2, 20, 1, 0), (2, 21, 2, 0)])
     f["u_has_history"] = [1.0, 1.0, 0.0, 0.0]
     out = rank_frame(f, Const([0.1, 0.9, 0.1, 0.9]), k=2, history_only=True)
-    assert out[out["visitorid"] == 1]["itemid"].tolist() == [11, 10]  # ranker dipakai
-    assert out[out["visitorid"] == 2]["itemid"].tolist() == [20, 21]  # urutan E07-first
+    assert out[out["visitorid"] == 1]["itemid"].tolist() == [11, 10]  # ranker is used
+    assert out[out["visitorid"] == 2]["itemid"].tolist() == [20, 21]  # E07-first order
     lab = f.assign(label=[0, 1, 0, 1])
     assert keep_groups_with_positive(lab, history_only=True)["visitorid"].unique().tolist() == [1]

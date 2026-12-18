@@ -1,4 +1,4 @@
-"""Tes fungsi murni scripts/load_test.py: persentil, campuran visitor, ringkasan."""
+"""Tests for the pure functions of scripts/load_test.py: percentile, visitor mix, summary."""
 import sys
 from pathlib import Path
 
@@ -11,7 +11,7 @@ from load_test import percentile, summarize, visitor_mix  # noqa: E402
 def test_percentile_nearest_rank():
     v = list(range(1, 101))  # 1..100
     assert percentile(v, 50) == 50 and percentile(v, 95) == 95 and percentile(v, 100) == 100
-    assert percentile([3.0, 1.0, 2.0], 50) == 2.0  # tidak bergantung urutan input
+    assert percentile([3.0, 1.0, 2.0], 50) == 2.0  # does not depend on input order
     assert percentile([7.0], 99) == 7.0
     with pytest.raises(ValueError):
         percentile([], 50)

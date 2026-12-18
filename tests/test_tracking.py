@@ -1,4 +1,4 @@
-"""Tes recsys.tracking tanpa MLflow: nama metrik, ringkasan -> metrik, parameter config, NullTracker."""
+"""Tests for recsys.tracking without MLflow: metric names, summary -> metrics, config parameters, NullTracker."""
 import sys
 
 import numpy as np
@@ -37,7 +37,7 @@ def test_config_params_real_configs():
 
 
 def test_tracker_disabled_is_noop_without_mlflow(tmp_path, monkeypatch):
-    # Tanpa --mlflow, mlflow tidak boleh di-import (tes dan CI tanpa requirements-mlflow.txt).
+    # Without --mlflow, mlflow must not be imported (tests and CI run without requirements-mlflow.txt).
     monkeypatch.setitem(sys.modules, "mlflow", None)
     stdout = sys.stdout
     with tracker(False, "run") as t:
@@ -45,6 +45,6 @@ def test_tracker_disabled_is_noop_without_mlflow(tmp_path, monkeypatch):
         with t.child("E08") as c:
             c.log_metrics({"recall_at_10/semua": 0.5})
             c.log_params({"a": 1})
-            c.log_artifact(tmp_path / "tidak_ada.txt", "model")
+            c.log_artifact(tmp_path / "missing.txt", "model")
             c.log_text("x", "output.md")
     assert sys.stdout is stdout

@@ -1,4 +1,4 @@
-"""Tes aturan cleaning D3 dengan data sintetis kecil (ambang dibuat kecil supaya mudah dibaca)."""
+"""Tests for the D3 cleaning rule on small synthetic data (the threshold is small so it is easy to read)."""
 import pandas as pd
 import pytest
 
@@ -12,11 +12,11 @@ from recsys.data.clean import (
     threshold_from_train,
 )
 
-MAX = 3  # ambang sintetis: lebih dari 3 event = berat
+MAX = 3  # synthetic threshold: more than 3 events = heavy
 
 
 def make_events(rows: list[tuple[int, str]]) -> pd.DataFrame:
-    """rows = [(visitorid, event), ...]; kolom lain diisi seperlunya, bentuknya sama dengan load_events."""
+    """rows = [(visitorid, event), ...]; other columns are filled as needed, same shape as load_events."""
     df = pd.DataFrame(rows, columns=["visitorid", "event"])
     df["event"] = df["event"].astype("category")
     df["itemid"] = range(len(df))
@@ -31,35 +31,35 @@ def visitors(df: pd.DataFrame) -> set[int]:
 
 def test_heavy_non_buyer_rule():
     ev = make_events(
-        [(1, "view")] * 5  # berat, hanya view -> dibuang
-        + [(2, "view")] * 4 + [(2, "addtocart")]  # berat, pernah addtocart -> tetap
-        + [(3, "view")] * 4 + [(3, "transaction")]  # berat, pernah beli -> tetap
-        + [(4, "view")] * MAX  # tepat di ambang, bukan > ambang -> tetap
-        + [(5, "view")]  # ringan -> tetap
+        [(1, "view")] * 5  # heavy, views only -> dropped
+        + [(2, "view")] * 4 + [(2, "addtocart")]  # heavy, has an addtocart -> kept
+        + [(3, "view")] * 4 + [(3, "transaction")]  # heavy, has bought -> kept
+        + [(4, "view")] * MAX  # exactly at the threshold, not > threshold -> kept
+        + [(5, "view")]  # light -> kept
     )
     assert list(heavy_non_buyers(ev, MAX)) == [1]
     cleaned = clean_window(ev, MAX)
     assert visitors(cleaned) == {2, 3, 4, 5}
-    assert len(cleaned) == len(ev) - 5  # semua event visitor 1 hilang, yang lain utuh
+    assert len(cleaned) == len(ev) - 5  # all events of visitor 1 are gone, the rest are intact
 
 
 def test_counts_use_each_window_only():
     train = make_events(
-        [(10, "view")] * 2  # 2 + 2 = 4 kalau digabung, tapi per jendela tidak berat
-        + [(11, "view")] * 5  # berat tanpa intent di train, beli di val
-        + [(12, "view")] * 4 + [(12, "addtocart")]  # punya intent di train, berat tanpa intent di val
+        [(10, "view")] * 2  # 2 + 2 = 4 if combined, but not heavy per window
+        + [(11, "view")] * 5  # heavy without intent in train, buys in val
+        + [(12, "view")] * 4 + [(12, "addtocart")]  # has intent in train, heavy without intent in val
     )
     val = make_events(
         [(10, "view")] * 2
         + [(11, "view"), (11, "transaction")]
         + [(12, "view")] * 5
     )
-    test = make_events([(13, "view")] * 10)  # berat tanpa intent, tapi test tidak dibersihkan
+    test = make_events([(13, "view")] * 10)  # heavy without intent, but test is not cleaned
 
     tr, va, te = clean_split(train, val, test, MAX)
-    assert visitors(tr) == {10, 12}  # 11 dibuang dari train
-    assert visitors(va) == {10, 11}  # 12 dibuang dari val; 11 tetap karena beli di val
-    assert (va["event"].astype(str) == "transaction").sum() == 1  # label pembeli val utuh
+    assert visitors(tr) == {10, 12}  # 11 dropped from train
+    assert visitors(va) == {10, 11}  # 12 dropped from val; 11 kept because it buys in val
+    assert (va["event"].astype(str) == "transaction").sum() == 1  # val buyer labels intact
     pd.testing.assert_frame_equal(te, test)
 
 
