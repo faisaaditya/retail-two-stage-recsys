@@ -84,11 +84,11 @@ class RecommenderService:
             top = rank_frame(feats, self.booster, k, self.history_only)
             src = feats.set_index("itemid")["src"]
             items = [{"itemid": int(i), "rank": int(r), "source": SOURCE_NAMES[int(src.at[i])]}
-                     for i, r in zip(top["itemid"], top["rank"])]
+                     for i, r in zip(top["itemid"], top["rank"], strict=False)]
         else:
             c = candidates(req, hist, self.ctx, k)
             items = [{"itemid": int(i), "rank": int(r), "source": SOURCE_NAMES[int(s)]}
-                     for i, r, s in zip(c["itemid"], c["src_pos"], c["src"])]
+                     for i, r, s in zip(c["itemid"], c["src_pos"], c["src"], strict=False)]
         return Recommendation(visitorid, "E08" if use_ranker else "E07-first", use_ranker, has_history,
                               self.now_ms, items)
 

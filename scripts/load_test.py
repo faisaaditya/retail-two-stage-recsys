@@ -25,7 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def percentile(values: list[float], q: float) -> float:
-    """Nearest-rank percentile (q in percent, 0 < q <= 100): the smallest value with >= q% of the data at or below it."""
+    """Nearest-rank percentile (q in percent, 0 < q <= 100).
+
+    The smallest value with >= q% of the data at or below it.
+    """
     if not values:
         raise ValueError("values is empty")
     if not 0 < q <= 100:
@@ -109,7 +112,8 @@ def machine() -> str:
                 if line.startswith("model name")), platform.processor())
     mem = next((line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
                 if line.startswith("MemTotal")), "0")
-    return f"{cpu}, {len(__import__('os').sched_getaffinity(0))} CPUs visible, {int(mem) / 1024**2:.1f} GB RAM, {platform.platform()}"
+    n_cpu = len(__import__('os').sched_getaffinity(0))
+    return f"{cpu}, {n_cpu} CPUs visible, {int(mem) / 1024**2:.1f} GB RAM, {platform.platform()}"
 
 
 def main() -> None:
@@ -148,8 +152,8 @@ def main() -> None:
             lat, err, wall, hist = run(args.url, vis, args.k, rerank, c)
             s = summarize(lat, err, wall)
             name = "rerank=true (E08 when there is history)" if rerank else "E07-first"
-            print(f"| {name} | {c} | {s['n']} | {hist} | {s['errors']} | {s['rps']:.1f} | {s['p50']:.1f} | {s['p95']:.1f} | "
-                  f"{s['p99']:.1f} | {s['max']:.1f} |", flush=True)
+            print(f"| {name} | {c} | {s['n']} | {hist} | {s['errors']} | {s['rps']:.1f} | "
+                  f"{s['p50']:.1f} | {s['p95']:.1f} | {s['p99']:.1f} | {s['max']:.1f} |", flush=True)
 
 
 if __name__ == "__main__":

@@ -2,3 +2,5 @@
 pytest==9.2.0
 # FastAPI TestClient (tests/test_api.py). httpx2, not httpx: starlette 1.10 marks httpx as deprecated for TestClient.
 httpx2==2.18.1
+# Lint (make lint, CI). Pinned so a new ruff release cannot turn CI red on its own.
+ruff==0.17.8

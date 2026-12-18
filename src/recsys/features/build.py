@@ -111,7 +111,7 @@ def candidates(requests: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContex
     f = ctx.fill(requests, history, 2 * n).sort_values(["visitorid", "rank"])
     extra = f.groupby("visitorid")["itemid"].agg(list).to_dict()
     rows = []
-    for v, t in zip(requests["visitorid"], requests["pred_ts"]):
+    for v, t in zip(requests["visitorid"], requests["pred_ts"], strict=False):
         c = [b for b, _ in sorted(cov.get(v, {}).items(), key=lambda x: (-x[1][0], x[0]))]
         seen: set[int] = set()
         for src, lst in ((0, echo.get(v, [])), (1, c), (2, extra.get(v, [])), (3, ctx.static)):
@@ -141,14 +141,14 @@ def _request_features(cands: pd.DataFrame, history: pd.DataFrame, gap_minutes: i
         out[c] = out[c].fillna(0)
     echo = echo_lists(history)
     pos = {(v, item): i for v, lst in echo.items() for i, item in enumerate(lst, start=1)}
-    out["ui_echo_pos"] = [pos.get((v, i), np.nan) for v, i in zip(out["visitorid"], out["itemid"])]
+    out["ui_echo_pos"] = [pos.get((v, i), np.nan) for v, i in zip(out["visitorid"], out["itemid"], strict=False)]
     return out.drop(columns=["last", "ui_last"])
 
 
 def _covisit_features(cands: pd.DataFrame, history: pd.DataFrame, ctx: FeatureContext) -> pd.DataFrame:
     cov = covisit_scores(history, ctx.table, ctx.n_seeds)
     st = np.full((len(cands), 4), np.nan)
-    for r, (v, i) in enumerate(zip(cands["visitorid"], cands["itemid"])):
+    for r, (v, i) in enumerate(zip(cands["visitorid"], cands["itemid"], strict=False)):
         s = cov.get(v, {}).get(i)
         if s is not None:
             st[r] = s

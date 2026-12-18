@@ -76,7 +76,8 @@ def test_feature_values_by_hand():
     # item 3: neighbour of item 1 and item 2 (seed 1 = item 2, the latest; seed 2 = item 1)
     r3 = f.loc[(1, 3)]
     assert (r3["cv_score"], r3["cv_max"], r3["cv_seeds"], r3["cv_best_seed"]) == (1 + 1 / 2, 1, 2, 1)
-    # item 6 in the 7 days before day 10: 1 buyer, 2 viewers (days 4 and 9); item 5 bought exactly on day 3 = inclusive lower bound (same as E04)
+    # item 6 in the 7 days before day 10: 1 buyer, 2 viewers (days 4 and 9);
+    # item 5 bought exactly on day 3 = inclusive lower bound (same as E04)
     r6 = f.loc[(2, 6)]
     assert (r6["i_buyers_7d"], r6["i_viewers_7d"], r6["i_conv_7d"], r6["i_static_rank"]) == (1, 2, 0.5, 2)
     assert f.loc[(2, 5), "i_buyers_7d"] == 2
@@ -95,7 +96,10 @@ def test_future_events_and_categories_do_not_change_features():
 
 
 def test_window_cache_gives_same_features_as_fresh_context():
-    """Option A: 7-day statistics are cached per pred_ts; results equal a fresh context, also after the cache is full."""
+    """Option A: 7-day statistics are cached per pred_ts.
+
+    Results equal a fresh context, also after the cache is full.
+    """
     from recsys.features.build import WINDOW_CACHE
 
     c = ctx(VISIBLE)

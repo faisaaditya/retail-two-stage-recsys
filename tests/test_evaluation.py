@@ -142,7 +142,9 @@ def test_heavy_counted_in_evaluation_window_only():
 
 
 def test_missing_recommendations_score_zero_and_are_counted():
-    _, summary = evaluate(lambda r, h, k: recs({1: [7]}), WINDOW, HISTORY, PRIOR, k=10, max_events=99, cutoff="purchase")
+    _, summary = evaluate(
+        lambda r, h, k: recs({1: [7]}), WINDOW, HISTORY, PRIOR, k=10, max_events=99, cutoff="purchase"
+    )
     assert summary.loc["all", "no recommendation"] == 1
     assert summary.loc["all", "recall@10"] == pytest.approx((0.5 + 0) / 2)
 
@@ -175,7 +177,8 @@ def test_repo_config_session_gap():
 
 
 def test_session_start_hand_computed():
-    # minutes 0, 10 | 100, 105, 110 (buy), 200 -> gap 90 > 30 splits the session; the purchase session starts at minute 100
+    # minutes 0, 10 | 100, 105, 110 (buy), 200 -> gap 90 > 30 splits the session;
+    # the purchase session starts at minute 100
     ev = events([(1, "view", 1, m * MIN) for m in (0, 10, 100, 105, 200)] + [(1, "transaction", 1, 110 * MIN)])
     start = session_start(ev, pd.Series({1: 110 * MIN}), gap_minutes=30)
     assert start.loc[1] == 100 * MIN
@@ -189,7 +192,8 @@ def test_session_gap_equal_to_threshold_does_not_split():
     assert session_start(ev, pd.Series({1: 31 * MIN}), gap_minutes=30).loc[1] == 31 * MIN
 
 
-# visitor 1: an old visit in train (minutes 0, 5), then a test session at minutes 1000-1020 with a buy at 1010, another buy at 2000
+# visitor 1: an old visit in train (minutes 0, 5), then a test session at minutes 1000-1020
+# with a buy at 1010, another buy at 2000
 # visitor 2: their session starts at the end of val (minute 990) and continues into test (buy at 1005)
 S_PRIOR = events([(1, "view", 5, 0), (1, "addtocart", 6, 5 * MIN), (2, "view", 3, 990 * MIN)])
 S_WINDOW = events(

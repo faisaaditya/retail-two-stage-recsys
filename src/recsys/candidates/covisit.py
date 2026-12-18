@@ -58,7 +58,9 @@ def build_covisitation(
     per_item = per_item[per_item.groupby("session").cumcount() < max_session_items]
     per_item = per_item[per_item.groupby("session")["itemid"].transform("size") >= 2]
 
-    pairs = per_item[["session", "itemid"]].merge(per_item[["session", "itemid", "w"]], on="session", suffixes=("_a", "_b"))
+    pairs = per_item[["session", "itemid"]].merge(
+        per_item[["session", "itemid", "w"]], on="session", suffixes=("_a", "_b")
+    )
     pairs = pairs[pairs["itemid_a"] != pairs["itemid_b"]]
     score = pairs.groupby(["itemid_a", "itemid_b"], sort=False)["w"].sum().rename("score").reset_index()
     if normalize:
@@ -80,7 +82,7 @@ def covisit_scores(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int
         scores: dict[int, list[float]] = {}
         for rank, seed in enumerate(g["itemid"].tolist()[:n_seeds], start=1):
             if seed in table:
-                for b, s in zip(*table[seed]):
+                for b, s in zip(*table[seed], strict=False):
                     st = scores.get(int(b))
                     if st is None:
                         scores[int(b)] = [s / rank, s, 1, rank]
@@ -101,7 +103,10 @@ def covisit_lists(history: pd.DataFrame, table: dict, n_seeds: int) -> dict[int,
 def covisit_model(
     table: dict, n_seeds: int, echo: str, fill: Recommender, popularity: Sequence[int]
 ) -> Recommender:
-    """E06 (`echo="none"`) or E07 (`"first"` / `"interleave"`); remaining slots are filled from `fill`, then `popularity`."""
+    """E06 (`echo="none"`) or E07 (`"first"` / `"interleave"`).
+
+    Remaining slots are filled from `fill`, then `popularity`.
+    """
     if echo not in ECHO_MODES:
         raise ValueError(f"echo must be one of {ECHO_MODES}, got {echo!r}")
     ranking = list(popularity)

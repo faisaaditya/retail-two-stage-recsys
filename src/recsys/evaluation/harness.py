@@ -145,7 +145,7 @@ def score(recs: pd.DataFrame, targets: pd.DataFrame, k: int) -> pd.DataFrame:
     top = _check_recs(recs, targets, k)
     lists = top.groupby("visitorid")["itemid"].agg(list)
     rows = []
-    for v, rel in zip(targets["visitorid"], targets["relevant"]):
+    for v, rel in zip(targets["visitorid"], targets["relevant"], strict=False):
         rec = lists.get(v, [])
         rows.append({
             "visitorid": v,

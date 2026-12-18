@@ -8,7 +8,8 @@ before the prediction time. The caller computes popularity from the train window
 - E00 `random_items`: k random items from the train catalogue, fixed seed.
 - E01 `global_popularity`: the same `item_popularity` order for every buyer.
 - E02 `category_popularity`: the most popular items in the category of the latest item in the
-  buyer's history; remaining slots are filled with E01. Without history, or if the latest item has no category: same as E01.
+  buyer's history; remaining slots are filled with E01. Without history, or if the latest item has
+  no category: same as E01.
 - E03 `cart_echo`: items added to cart in the history (most recent first), then items
   viewed (most recent first); remaining slots are filled with E01.
 - E04 is in `recent.py` (rolling popularity); E05 = `cart_echo` filled with E04.

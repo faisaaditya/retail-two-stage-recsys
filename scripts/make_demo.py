@@ -78,7 +78,7 @@ def main() -> None:
     has_history = set(history["visitorid"].unique())
 
     rows = []
-    for v, rel in zip(targets["visitorid"], targets["relevant"]):
+    for v, rel in zip(targets["visitorid"], targets["relevant"], strict=False):
         a, b = e07.get(v, []), e08.get(v, [])
         rows.append({"visitorid": v, "has_history": v in has_history,
                      "e07_hits": len(set(a) & rel), "e08_hits": len(set(b) & rel),
@@ -90,7 +90,8 @@ def main() -> None:
           f"E08 {m['e08_recall']:.4f}; NDCG@10 E07-first {m['e07_ndcg']:.4f}, E08 {m['e08_ndcg']:.4f}")
     n_hist = int(per_buyer["has_history"].sum())
     headline = [
-        ("Recall@10", f"{m['e07_recall']:.4f} \u2192 {m['e08_recall']:.4f}", "E07-first \u2192 E08 (gain not significant)"),
+        ("Recall@10", f"{m['e07_recall']:.4f} \u2192 {m['e08_recall']:.4f}",
+         "E07-first \u2192 E08 (gain not significant)"),
         ("NDCG@10", f"{m['e07_ndcg']:.4f} \u2192 {m['e08_ndcg']:.4f}", "E07-first \u2192 E08 (significant gain)"),
         ("Test buyers", f"{len(per_buyer):,}", f"{n_hist:,} with history, {len(per_buyer) - n_hist:,} without"),
     ]

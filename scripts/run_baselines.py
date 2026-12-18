@@ -48,7 +48,8 @@ def echo_ceiling(window: pd.DataFrame, history: pd.DataFrame, cutoff: str) -> tu
     targets = make_targets(window, history, cutoff)
     h = history_before(history, targets)
     seen = h[h["event"].astype(str).isin(["addtocart", "view"])].groupby("visitorid")["itemid"].agg(set)
-    hits = [(len(rel & seen.get(v, set())), len(rel)) for v, rel in zip(targets["visitorid"], targets["relevant"])]
+    hits = [(len(rel & seen.get(v, set())), len(rel))
+            for v, rel in zip(targets["visitorid"], targets["relevant"], strict=False)]
     per_buyer = sum(a / b for a, b in hits) / len(hits)
     pooled = sum(a for a, _ in hits) / sum(b for _, b in hits)
     return per_buyer, pooled

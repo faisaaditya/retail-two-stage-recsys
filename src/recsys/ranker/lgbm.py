@@ -16,9 +16,9 @@ from recsys.features.build import FEATURES, FeatureContext, build_features
 
 def add_labels(features: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame:
     """Column `label` (1 = item bought in the label window) from the harness `targets`."""
-    rel = set((v, i) for v, items in zip(targets["visitorid"], targets["relevant"]) for i in items)
+    rel = set((v, i) for v, items in zip(targets["visitorid"], targets["relevant"], strict=False) for i in items)
     out = features.copy()
-    out["label"] = [int((v, i) in rel) for v, i in zip(out["visitorid"], out["itemid"])]
+    out["label"] = [int((v, i) in rel) for v, i in zip(out["visitorid"], out["itemid"], strict=False)]
     return out
 
 

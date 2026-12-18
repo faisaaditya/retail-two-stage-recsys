@@ -79,7 +79,8 @@ def main() -> None:
 
     print(f"Catalogues: train items {len(catalogues['train items']):,} (main), "
           f"items bought in train {len(catalogues['items bought in train']):,} (comparison).")
-    print(f"Head items: {head_percent}% of train purchases = {len(head):,} items. Candidate recall: N = {candidate_n}.\n")
+    print(f"Head items: {head_percent}% of train purchases = {len(head):,} items. "
+          f"Candidate recall: N = {candidate_n}.\n")
 
     acc_rows, cat_rows, cand_rows = [], [], []
     for name, model in models.items():
@@ -92,7 +93,8 @@ def main() -> None:
             lists = segments(per_buyer)[seg]["recommended"]
             cov = [fmt(coverage(lists, c)) for c in catalogues.values()]
             n_unique = len({item for items in lists for item in items})
-            cat_rows.append(f"| {name} | {seg} | {n_unique:,} | " + " | ".join(cov) + f" | {fmt(long_tail_share(lists, head))} |")
+            tail = fmt(long_tail_share(lists, head))
+            cat_rows.append(f"| {name} | {seg} | {n_unique:,} | " + " | ".join(cov) + f" | {tail} |")
         _, s_n = evaluate(model, window, history, prior, k=candidate_n)
         for seg in MAIN_SEGMENTS:
             cand_rows.append(f"| {name} | {seg} | {fmt(s_n.loc[seg, f'recall@{candidate_n}'])} |")

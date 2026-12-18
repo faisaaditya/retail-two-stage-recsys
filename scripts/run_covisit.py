@@ -122,7 +122,8 @@ def run_step(args, t: NullTracker) -> None:
     if args.step == "val":
         window, history, prior, fit = cval, pd.concat([ctrain, cval]), train, ctrain
     else:
-        window, history, prior, fit = ctest, pd.concat([ctrain, cval, ctest]), pd.concat([train, val]), pd.concat([ctrain, cval])
+        window, history = ctest, pd.concat([ctrain, cval, ctest])
+        prior, fit = pd.concat([train, val]), pd.concat([ctrain, cval])
     fill = recent_popularity(history, days, static)
     fixed = dict(gap_minutes=gap, max_session_items=cc["max_session_items"], top_m=cc["top_m"])
 

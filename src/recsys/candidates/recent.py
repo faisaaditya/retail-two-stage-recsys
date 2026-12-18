@@ -43,12 +43,18 @@ class _Stream:
         return np.bincount(self.item[s], minlength=self.n_items)
 
     def unique_visitor_counts(self, s: slice) -> np.ndarray:
-        pairs = np.unique(np.stack([self.item[s], self.visitor[s]]), axis=1) if s.stop > s.start else np.empty((2, 0), int)
+        if s.stop > s.start:
+            pairs = np.unique(np.stack([self.item[s], self.visitor[s]]), axis=1)
+        else:
+            pairs = np.empty((2, 0), int)
         return np.bincount(pairs[0], minlength=self.n_items)
 
 
 def recent_popularity(events: pd.DataFrame, days: int | None, fallback: Sequence[int]) -> Recommender:
-    """Recommender E04. `events` = every event that may be seen (for example clean train + val + the evaluation window)."""
+    """Recommender E04.
+
+    `events` = every event that may be seen (for example clean train + val + the evaluation window).
+    """
     if days is not None and days < 1:
         raise ValueError(f"days must be >= 1 or None, got {days}")
     items = np.sort(events["itemid"].unique())
@@ -71,7 +77,8 @@ def recent_popularity(events: pd.DataFrame, days: int | None, fallback: Sequence
         return tuple(_top_k(items[order[:k]].tolist(), fallback, k))
 
     def recommend(requests: pd.DataFrame, history: pd.DataFrame, k: int) -> pd.DataFrame:
-        lists = {v: list(ranking_at(int(t), k)) for v, t in zip(requests["visitorid"], requests["pred_ts"])}
+        lists = {v: list(ranking_at(int(t), k))
+                 for v, t in zip(requests["visitorid"], requests["pred_ts"], strict=False)}
         return _to_frame(lists)
 
     return recommend

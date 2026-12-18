@@ -108,7 +108,11 @@ def report(raw_dir: Path, val_days: int, test_days: int, skip_properties: bool) 
         [
             ("Visitor-item pairs, all events", f"{pairs_all:,}", f"sparsity {pct(sp_all)}"),
             ("Visitor-item pairs, purchases", f"{pairs_tx:,}", f"sparsity {pct(sp_tx)}"),
-            ("Events per visitor: median / p90 / p99 / max", f"{q[0.5]:.0f} / {q[0.9]:.0f} / {q[0.99]:.0f} / {per_visitor.max():,}", ""),
+            (
+                "Events per visitor: median / p90 / p99 / max",
+                f"{q[0.5]:.0f} / {q[0.9]:.0f} / {q[0.99]:.0f} / {per_visitor.max():,}",
+                "",
+            ),
             ("Visitors with a single event", f"{(per_visitor == 1).sum():,}", pct((per_visitor == 1).mean())),
         ],
         ("Measure", "Value", "Note"),

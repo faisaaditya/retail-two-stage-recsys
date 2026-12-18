@@ -28,10 +28,11 @@ def lists(recs):
 
 def table(ev, **kw):
     args = dict(gap_minutes=30, weights=UNIFORM, normalize=False, max_session_items=30, top_m=10) | kw
-    return {a: dict(zip(b.tolist(), s.tolist())) for a, (b, s) in build_covisitation(ev, **args).items()}
+    return {a: dict(zip(b.tolist(), s.tolist(), strict=False)) for a, (b, s) in build_covisitation(ev, **args).items()}
 
 
-# visitor 1: session {1, 2, 3} then a 60-minute gap, session {4}; visitor 2: session {1, 2}; visitor 3: session {1, 3 (addtocart)}
+# visitor 1: session {1, 2, 3} then a 60-minute gap, session {4};
+# visitor 2: session {1, 2}; visitor 3: session {1, 3 (addtocart)}
 EV = events(
     [(1, "view", 1, 0), (1, "view", 2, 5 * MIN), (1, "view", 3, 10 * MIN), (1, "view", 4, 70 * MIN)]
     + [(2, "view", 1, 0), (2, "view", 2, MIN)]

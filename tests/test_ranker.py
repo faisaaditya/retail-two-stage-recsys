@@ -55,7 +55,7 @@ def test_lambdarank_learns_signal():
               "force_row_wise": True, "seed": 42}
     b = train_ranker([lab], params, 20)
     top = rank_frame(lab, b, k=1)
-    assert all(int(i) in rel[v] for v, i in zip(top["visitorid"], top["itemid"]))
+    assert all(int(i) in rel[v] for v, i in zip(top["visitorid"], top["itemid"], strict=False))
 
 
 def test_history_only_keeps_e07_order_without_history():

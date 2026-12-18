@@ -16,8 +16,8 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from recsys.config import ROOT
 from recsys.api.service import RecommenderService, load_service
+from recsys.config import ROOT
 
 
 class Item(BaseModel):

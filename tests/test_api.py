@@ -5,10 +5,10 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from recsys.features.build import FEATURES, build_features, candidates
-from recsys.ranker.lgbm import rank_frame
 from recsys.api.app import create_app
 from recsys.api.service import load_service
+from recsys.features.build import FEATURES, build_features, candidates
+from recsys.ranker.lgbm import rank_frame
 
 UNKNOWN = 10**9  # a visitorid that is not in the synthetic data
 
@@ -104,7 +104,10 @@ def test_rerank_without_model_is_503(raw_dir):
 
 @pytest.fixture(scope="module")
 def offline_ctx(raw_dir):
-    """Test evaluation context, built through the offline path whose numbers are in the README (scripts/run_ranker.py)."""
+    """Test evaluation context, built through the offline path whose numbers are in the README.
+
+    The offline path is scripts/run_ranker.py.
+    """
     import sys
     from pathlib import Path
 
@@ -115,7 +118,10 @@ def offline_ctx(raw_dir):
 
 
 def test_api_lists_equal_offline_e07_first_and_e08(client, service, offline_ctx):
-    """Decision 2026-12-17: co-visitation table from train + val, static popularity from train, the same as evaluation."""
+    """Decision 2026-12-17: co-visitation table from train + val, static popularity from train.
+
+    The same as evaluation.
+    """
     assert list(service.ctx.static) == list(offline_ctx.static)
     assert service.ctx.table.keys() == offline_ctx.table.keys()
     visitors = service.events["visitorid"].drop_duplicates().sample(n=15, random_state=0).tolist() + [UNKNOWN]

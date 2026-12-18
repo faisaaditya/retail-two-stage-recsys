@@ -37,12 +37,20 @@ from recsys.data.load import load_category_history, load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.compare import paired_bootstrap  # noqa: E402
 from recsys.evaluation.harness import (  # noqa: E402
-    evaluate, history_before, load_candidate_n, load_session_gap_minutes, make_targets,
+    evaluate,
+    history_before,
+    load_candidate_n,
+    load_session_gap_minutes,
+    make_targets,
 )
 from recsys.features.build import FEATURES, FeatureContext, build_features, e07_first_model  # noqa: E402
 from recsys.formatting import fmt  # noqa: E402
 from recsys.ranker.lgbm import (  # noqa: E402
-    add_labels, keep_groups_with_positive, params_from_config, ranker_model, train_ranker,
+    add_labels,
+    keep_groups_with_positive,
+    params_from_config,
+    ranker_model,
+    train_ranker,
 )
 from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 

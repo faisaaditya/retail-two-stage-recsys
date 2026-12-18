@@ -7,7 +7,7 @@ JavaScript or external files; the CSS is written inside the page.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from html import escape
 
 import numpy as np
@@ -60,8 +60,15 @@ def select_buyers(per_buyer: pd.DataFrame, per_group: int, seed: int) -> list[tu
     return out
 
 
+def _hit_rate(part: pd.DataFrame, col: str) -> float:
+    return float((part[col] > 0).mean()) if len(part) else 0.0
+
+
 def summary_rows(per_buyer: pd.DataFrame, shown: list[tuple[str, int]]) -> list[tuple[str, int, int, float, float]]:
-    """(row, buyers, cases shown, E07 hit rate, E08 hit rate); hit rate = share of buyers with >= 1 hit in the top-10."""
+    """(row, buyers, cases shown, E07 hit rate, E08 hit rate).
+
+    Hit rate = share of buyers with >= 1 hit in the top-10.
+    """
     n_shown = pd.Series([g for g, _ in shown]).value_counts() if shown else pd.Series(dtype=int)
     rows = []
     segments = [("All test buyers", per_buyer["has_history"] | ~per_buyer["has_history"]),
@@ -69,12 +76,12 @@ def summary_rows(per_buyer: pd.DataFrame, shown: list[tuple[str, int]]) -> list[
     segments += [(name, cond(per_buyer)) for name, cond in GROUPS]
     for name, mask in segments:
         part = per_buyer[mask]
-        rate = (lambda c: float((part[c] > 0).mean()) if len(part) else 0.0)
-        rows.append((name, len(part), int(n_shown.get(name, 0)), rate("e07_hits"), rate("e08_hits")))
+        rows.append((name, len(part), int(n_shown.get(name, 0)),
+                     _hit_rate(part, "e07_hits"), _hit_rate(part, "e08_hits")))
     return rows
 
 
-def _time(ms: int, tz=timezone.utc) -> str:
+def _time(ms: int, tz=UTC) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=tz).strftime("%Y-%m-%d %H:%M")
 
 
@@ -134,10 +141,11 @@ def _history(c: Case, bought: set[int]) -> str:
     def rows(h: pd.DataFrame) -> str:
         return "".join(f"<tr><td class=\"t\">{_short(int(t))}</td><td><span class=\"ev ev-{escape(str(e))}\">"
                        f"{escape(str(e))}</span></td><td>item {int(i)}{later if int(i) in bought else ''}</td></tr>"
-                       for t, e, i in zip(h["timestamp"], h["event"], h["itemid"]))
+                       for t, e, i in zip(h["timestamp"], h["event"], h["itemid"], strict=False))
 
     head = "<thead><tr><th>when (WIB)</th><th>event</th><th>item</th></tr></thead>"
-    out = f'<div class="scroll"><table class="hist">{head}<tbody>{rows(c.history.head(SHOW_HISTORY))}</tbody></table></div>'
+    out = (f'<div class="scroll"><table class="hist">{head}'
+           f'<tbody>{rows(c.history.head(SHOW_HISTORY))}</tbody></table></div>')
     rest = c.history.iloc[SHOW_HISTORY:MAX_HISTORY]
     hidden = len(c.history) - SHOW_HISTORY - len(rest)
     if len(rest):
@@ -163,7 +171,8 @@ CSS = """
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:1180px;margin:0 auto;padding:1.5rem 1rem 3rem}
-header.hero{background:linear-gradient(135deg,#1f3b8f,#2f5bd3);color:#fff;border-radius:14px;padding:1.6rem 1.6rem 1.3rem}
+header.hero{background:linear-gradient(135deg,#1f3b8f,#2f5bd3);color:#fff;border-radius:14px;
+padding:1.6rem 1.6rem 1.3rem}
 .hero h1{margin:0 0 .3rem;font-size:1.7rem;line-height:1.25}.hero p{margin:.2rem 0;opacity:.92}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:.8rem;margin-top:1.1rem}
 .stat{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:.7rem .9rem}
@@ -171,7 +180,8 @@ header.hero{background:linear-gradient(135deg,#1f3b8f,#2f5bd3);color:#fff;border
 .stat .value{font-size:1.55rem;font-weight:700;font-variant-numeric:tabular-nums}
 .stat .sub{font-size:.85rem;opacity:.85}
 .how{margin-top:1rem;font-size:.95rem}
-section.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.2rem;margin-top:1rem}
+section.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.2rem;
+margin-top:1rem}
 .panel h2{margin:.1rem 0 .6rem;font-size:1.15rem}
 .models{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.8rem}
 .model{border-left:4px solid var(--accent);padding:.2rem .8rem;font-size:.95rem}
@@ -196,14 +206,18 @@ details.group>summary .gstats{color:var(--muted);font-size:.9rem}
 .meta{color:var(--muted);font-size:.9rem;margin:.2rem 0}
 .bought-row{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.4rem 0 .6rem}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:1rem}
-.col{min-width:0}.col h3{margin:.3rem 0 .4rem;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.badge{display:inline-block;font-size:.82rem;font-weight:600;border-radius:999px;padding:.1rem .65rem;border:1px solid transparent}
+.col{min-width:0}
+.col h3{margin:.3rem 0 .4rem;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.badge{display:inline-block;font-size:.82rem;font-weight:600;border-radius:999px;padding:.1rem .65rem;
+border:1px solid transparent}
 .badge.hit,.badge.better{background:var(--hit-bg);color:var(--hit);border-color:#b7e4c4}
 .badge.miss,.badge.worse{background:var(--miss-bg);color:var(--miss);border-color:#f6c5bf}
 .badge.same{background:var(--same-bg);color:var(--muted);border-color:var(--line)}
-.chip{display:inline-block;font-size:.85rem;background:var(--hit-bg);color:var(--hit);border-radius:6px;padding:.05rem .5rem}
+.chip{display:inline-block;font-size:.85rem;background:var(--hit-bg);color:var(--hit);border-radius:6px;
+padding:.05rem .5rem}
 ol.recs{list-style:none;margin:0;padding:0;font-size:.95rem}
-ol.recs li{display:flex;align-items:center;gap:.4rem;padding:.25rem .45rem;border-radius:6px;font-variant-numeric:tabular-nums}
+ol.recs li{display:flex;align-items:center;gap:.4rem;padding:.25rem .45rem;border-radius:6px;
+font-variant-numeric:tabular-nums}
 ol.recs li:nth-child(odd){background:#f6f7f9}
 ol.recs li.hit{background:var(--hit-bg);color:#0f5132;font-weight:650}
 .rank{width:1.5rem;color:var(--muted);text-align:right;font-weight:400}
@@ -278,7 +292,8 @@ def render_html(cases: list[Case], title: str, intro: str, summary: list[tuple] 
                 f'<article class="case"><div class="case-head">{_badges(c)}</div>'
                 f'<div class="meta">Visitor {c.visitorid} &middot; prediction time {_time(c.pred_ts, WIB)} WIB '
                 f"({_time(c.pred_ts)} UTC)</div>"
-                f'<div class="bought-row"><span class="note">Bought in test window:</span>{_bought(sorted(bought))}</div>'
+                f'<div class="bought-row"><span class="note">Bought in test window:</span>'
+                f'{_bought(sorted(bought))}</div>'
                 f'<div class="cols"><div class="col"><h3>History before the visit</h3>{_history(c, bought)}</div>'
                 f'<div class="col"><h3>E07-first top-10</h3>{_rec_list(c.e07, bought, seen)}</div>'
                 f'<div class="col"><h3>E08 top-10</h3>{_rec_list(c.e08, bought, seen, c.e07_pos)}</div></div>'

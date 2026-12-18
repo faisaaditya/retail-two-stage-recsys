@@ -45,7 +45,8 @@ def test_html_marks_hits_and_has_no_external_resources():
     assert "&#10003;" in html  # hits are also marked with a symbol, not only colour
     assert "E08 ranks worse" in html and "E07-first: hit 1/2" in html and "E08: hit 1/2" in html
     assert 'name="viewport"' in html  # readable on phones
-    assert html.count('<details class="group"') == 2 and '<details class="group" open>' in html  # groups can be collapsed
+    # groups can be collapsed
+    assert html.count('<details class="group"') == 2 and '<details class="group" open>' in html
     assert "&darr;1" in html and "&uarr;1" in html  # item 7: 1 -> 2, item 3: 2 -> 1
     assert 'class="tag new"' in html  # item 3 is not in the history
     assert "WIB" in html and '<div class="value">0.28</div>' in html

@@ -12,4 +12,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt -e .
+      - run: ruff check .
       - run: python -m pytest -q

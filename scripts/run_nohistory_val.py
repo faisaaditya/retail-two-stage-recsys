@@ -97,7 +97,7 @@ def main() -> None:
 
     n_ctx = s.groupby("visitorid").size()
     first = s.groupby("visitorid").first()
-    same = np.array([i in r for i, r in zip(first["itemid"], first["relevant"])])
+    same = np.array([i in r for i, r in zip(first["itemid"], first["relevant"], strict=False)])
     minutes = (first["first_purchase_ts"] - first["timestamp"]) / 60_000
     print(f"\nPurchase session before the first purchase ({len(nohist):,} buyers without history):\n")
     print("| Measure | Value |\n|---|---|")
