@@ -14,7 +14,7 @@ Live demo: https://faisaaditya.github.io/retail-two-stage-recsys/demo/
 
 With the main model, 31.0% of the 1,057 test buyers find at least one product they went on to buy in their top 10 (68.9% of buyers with earlier visits, 4.7% of buyers without).
 
-Test window: the last 14 days of the data, 1,057 buyers, each model run once after it was chosen on validation. Contents: [How it works](#how-it-works) · [What we found](#what-we-found) · [Run it](#run-it) · [Serve it](#serve-it) · [Full results](#full-results) · [Layout](#layout) · [Why I built this](#why-i-built-this) · [Limitations](#limitations-and-next-steps) · [Docs](#docs)
+Test window: the last 14 days of the data, 1,057 buyers, each model run once after it was chosen on validation. Contents: [How it works](#how-it-works) · [What I found](#what-i-found) · [Why I built this](#why-i-built-this) · [Run it](#run-it) · [Serve it](#serve-it) · [Full results](#full-results) · [Layout](#layout) · [Limitations](#limitations-and-next-steps) · [Docs](#docs)
 
 ## How it works
 
@@ -47,12 +47,22 @@ Evaluation rules (full version in [docs/DESIGN.md](docs/DESIGN.md), Evaluation s
 
 The full experiment log in [docs/experiments.md](docs/experiments.md) uses internal codes: runs E00 to E08 in the order of the [Full results](#full-results) table, with the main model as E07-first and the reranker as E08.
 
-## What we found
+## What I found
 
 - The buyer's own recent add-to-carts and views are the strongest signal. On their own, filled with global popularity, they lift Recall@10 from 0.0284 to 0.2660.
 - Co-visitation is weak alone (Recall@10 0.0716) but adds a small, significant gain when placed after the buyer's own items.
 - The LightGBM reranker improves the order more than the coverage. Its NDCG@10 gain is significant (+0.0067, 95% CI [0.0025, 0.0110]) but its Recall@10 gain is not (+0.0043, CI [-0.0006, 0.0097]). The success rule written before the test run required both, so the rule-based list stays the main model and the reranker is optional.
 - 623 of the 1,057 test buyers (58.9%) have no event before their purchase session. Every model falls back to popularity for them (Recall@10 0.0300). This is accepted as a cold-start limit: on validation, even the best possible single list for these buyers reaches Recall@10 0.0712, against 0.0499 now.
+
+## Why I built this
+
+I picked this because my thesis was on sequential recommendation, and I wanted to build something closer to what a real online store would ship. RetailRocket has months of real view, add-to-cart and purchase logs.
+
+The result that surprised me most was how much the buyer's own recent history does: a simple rule-based list beat global popularity almost tenfold, and the LightGBM reranker on top only added a little.
+
+What I got wrong first was predicting at the moment of purchase. That gave a Recall@10 of 0.95, which looked too good to be true. When I checked, the model was mostly echoing items the buyer had just viewed in that same session, so I moved the prediction point to the start of the session.
+
+With two more weeks I'd work on buyers with no earlier visits. They are almost 60% of test buyers, and for them the model simply falls back to popularity. I'd probably use the first few clicks of their session. If this were a real store, I'd care less about offline recall, run an A/B test on clicks and sales, and update the event data and co-visitation table every day.
 
 ## Run it
 
@@ -184,16 +194,6 @@ notebooks/01_eda.ipynb   events per day, events per visitor
 demo/index.html          static demo page (from scripts/make_demo.py)
 docs/                    research, PRD, design, experiment log, latency, setup notes, demo screenshot
 ```
-
-## Why I built this
-
-I picked this because my thesis was on sequential recommendation, and I wanted to build something closer to what a real online store would ship. RetailRocket has months of real view, add-to-cart and purchase logs.
-
-The result that surprised me most was how much the buyer's own recent history does: a simple rule-based list beat global popularity almost tenfold, and the LightGBM reranker on top only added a little.
-
-What I got wrong first was predicting at the moment of purchase. That gave a Recall@10 of 0.95, which looked too good to be true. When I checked, the model was mostly echoing items the buyer had just viewed in that same session, so I moved the prediction point to the start of the session.
-
-With two more weeks I'd work on buyers with no earlier visits. They are almost 60% of test buyers, and for them the model simply falls back to popularity. I'd probably use the first few clicks of their session. If this were a real store, I'd care less about offline recall, run an A/B test on clicks and sales, and update the event data and co-visitation table every day.
 
 ## Limitations and next steps
 
