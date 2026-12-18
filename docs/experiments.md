@@ -6,7 +6,7 @@ One change per experiment. Every run uses the same harness and split (`DESIGN.md
 
 1. Pick the next ID (E00, E01, ...).
 2. Write the hypothesis and the single change compared with the reference run.
-3. Run, log to MLflow, copy the numbers and the run id here. **Keputusan 2026-12-17:** MLflow belum dipasang; dipasang nanti saat eksperimen mulai banyak. Sampai saat itu, angka dicatat di dokumen ini dan skrip run (mis. `scripts/run_baselines.py`) ditulis di kolom MLflow run supaya bisa diulang. **Keputusan F1 sampai F7, 2026-12-17:** MLflow dipasang sebagai opsi (`--mlflow`; `setup.md`, bagian MLflow). Hanya E07 dan E08 test yang dijalankan ulang dengan pencatatan (2026-12-18); E00 sampai E06 tetap hanya di dokumen ini. Run id di kolom MLflow run adalah run induk di server lokal (`./mlruns/`, tidak masuk git), eksperimen `retail-two-stage-recsys`.
+3. Run, log to MLflow, copy the numbers and the run id here. **Keputusan 2026-12-17:** MLflow belum dipasang; dipasang nanti saat eksperimen mulai banyak. Sampai saat itu, angka dicatat di dokumen ini dan skrip run (mis. `scripts/run_baselines.py`) ditulis di kolom MLflow run supaya bisa diulang. **Keputusan F1 sampai F7, 2026-12-17:** MLflow dipasang sebagai opsi (`--mlflow`; `setup.md`, bagian MLflow). Hanya E07 dan E08 test yang dijalankan ulang dengan pencatatan (2026-12-18); E00 sampai E06 tetap hanya di dokumen ini. Run id di kolom MLflow run adalah run induk (parameter, config, `output.md`); metriknya ada di run anak per model, dan booster E08 di run anak E08 sebagai `model/e08_booster.txt`. Semuanya di server lokal (`./mlruns/`, tidak masuk git), eksperimen `retail-two-stage-recsys`.
 4. Decide: **keep** (becomes the new reference), **drop**, or **rerun** (with the reason).
 5. If the result settles an assumption in `research.md`, update its status there.
 
@@ -455,7 +455,7 @@ Bacaan:
   2. E07-first menjadi acuan baru (menggantikan E05) untuk run berikutnya. Catatan: di validation kenaikan Recall@10 dan NDCG@10 belum signifikan (selang menyentuh nol); hanya di test selangnya di atas nol.
   3. Tabel co-visitation tetap statis (dibangun sekali dari event sebelum jendela evaluasi). Versi bergulir per waktu prediksi dicoba nanti.
   4. Empat parameter tetap (5 item awal, 100 tetangga, 30 item per sesi, bobot intent 1/3/5) belum dituning, karena selisih antar varian di grid kecil.
-  5. **Terbuka:** cara membantu 623 pembeli tanpa history dibahas terpisah. Salah satu opsi, memberi model item pertama dari sesi pembelian sebagai konteks, mengubah D1, jadi belum dikerjakan.
+  5. **Terbuka:** cara membantu 623 pembeli tanpa history dibahas terpisah. Salah satu opsi, memberi model item pertama dari sesi pembelian sebagai konteks, mengubah D1, jadi belum dikerjakan. **Diputuskan 2026-12-18: opsi D** (terima sebagai batas cold-start; D1 tetap; konteks item ditunda). Pengukuran di validation: bagian "Pembeli tanpa history" di bawah.
 - A4 di `research.md` diubah menjadi "didukung sebagian": bagian kandidat terjawab, ablation fitur view di ranker belum.
 
 ### E08 (ranker LightGBM LambdaRank)
@@ -713,6 +713,39 @@ Bacaan terhadap kriteria R4:
 ### E03-purchase
 
 Sama dengan E03, tapi `cutoff="purchase"`. Angka acuan dari uji yang sama: Recall@10 semua 0,9391. Hasil run: test 0,9503, val 0,9417. Batas atas dengan cutoff ini: test 0,9475 per pembeli, 0,7526 per item. Tidak masuk tabel hasil dan tidak dipakai untuk memilih model.
+
+### Pembeli tanpa history (poin 5, hanya validation, 2026-12-18)
+
+Pengukuran, bukan eksperimen bernomor: tidak ada model yang dipilih atau diubah, dan test tidak dipakai. `python scripts/run_nohistory_val.py` (112 detik). Pembeli tanpa history = tidak punya event sebelum awal sesi pembelian (D1). Di validation: 706 dari 1.131 pembeli (62,4%); di test 623 dari 1.057 (58,9%, angka lama).
+
+| Waktu prediksi | Model | Recall@10 | NDCG@10 | Candidate recall@200 |
+|---|---|---|---|---|
+| awal sesi pembelian (D1) | E07-first | 0,0499 | 0,0254 | 0,1212 |
+| awal sesi pembelian (D1) | co-visitation tanpa echo | 0,0499 | 0,0254 | 0,1212 |
+| sesudah 1 event sesi pembelian (pembanding opsi B) | E07-first | 0,8159 | 0,8082 | 0,8462 |
+| sesudah 1 event sesi pembelian (pembanding opsi B) | co-visitation tanpa echo | 0,0520 | 0,0365 | 0,1540 |
+| sesudah 3 event sesi pembelian (pembanding opsi B) | E07-first | 0,8958 | 0,8870 | 0,9273 |
+| sesudah 3 event sesi pembelian (pembanding opsi B) | co-visitation tanpa echo | 0,0600 | 0,0335 | 0,2035 |
+
+| Isi sesi pembelian sebelum pembelian pertama (706 pembeli) | Nilai |
+|---|---|
+| Punya minimal 1 event | 694 (98,3%) |
+| Median jumlah event | 2 |
+| Item event pertama = item yang dibeli | 583 dari 694 (84,0%) |
+| Median menit dari event pertama ke pembelian | 7,8 |
+
+Batas atas satu daftar yang sama untuk semua pembeli tanpa history, dengan memakai label (bukan model): Recall@10 **0,0712**, recall@200 0,3332. Dari 860 item unik yang dibeli, hanya 74 yang dibeli lebih dari satu pembeli, jadi angka top-200 bergantung pada urutan seri (sempat terukur 0,3450 dengan urutan lain); angka top-10 tidak.
+
+Bacaan:
+
+- **Baris pertama sama dengan E07-first validation** di tabel E05 sampai E07 (0,0499 / 0,0254 / 0,1212). Tanpa history, echo dan co-visitation kosong, jadi kedua model sama dengan popularitas bergulir 7 hari.
+- **Daftar non-personal yang lebih baik (opsi A) paling banyak menaikkan Recall@10 segmen ini dari 0,0499 ke 0,0712**, dan itu pun dengan melihat jawaban. Ruangnya kecil.
+- **Konteks dari sesi pembelian hampir selalu ada,** tapi sebagian besar nilainya trivial: 84% item pertama yang dilihat adalah item yang dibeli, jadi E07-first dengan echo naik ke 0,8159. Sinyal yang bukan pengulangan (co-visitation tanpa echo) hanya 0,0520 untuk Recall@10, dengan candidate recall@200 0,1540.
+- Item-kNN atau ALS tidak membantu segmen ini selama D1 tetap, karena keduanya butuh history pembeli.
+
+Opsi yang dibahas: A (daftar popularitas lebih baik, D1 tetap), B (skenario pembanding "konteks item": waktu prediksi sesudah event pertama sesi pembelian, angka utama tetap di D1), C (ubah D1 untuk semua model), D (terima sebagai batas cold-start dan dokumentasikan).
+
+**Keputusan 2026-12-18 (pemilik proyek): opsi D.** D1 tidak berubah. Pembeli tanpa history diterima sebagai batas cold-start dengan angka di atas sebagai catatan. Opsi B ditunda sebagai langkah lanjutan yang mungkin: bila dikerjakan, laporkan versi tanpa echo sebagai angka utamanya, karena versi dengan echo sebagian besar mengulang item yang sedang dilihat. Opsi A dan C tidak dikerjakan.
 
 ## Planned ablations (week 6)
 
