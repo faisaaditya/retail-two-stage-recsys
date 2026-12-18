@@ -42,7 +42,7 @@ from recsys.evaluation.metrics import coverage, head_items, long_tail_share  # n
 
 SEED = 42
 K = 10
-MAIN_SEGMENTS = ["semua", "tanpa history", "dengan history"]
+MAIN_SEGMENTS = ["all", "without history", "with history"]
 
 
 def fmt(x: float) -> str:
@@ -89,7 +89,7 @@ def main() -> None:
         per_buyer, summary = evaluate(model, window, history, prior, k=K)
         for seg in summary.index:
             r = summary.loc[seg]
-            acc_rows.append(f"| {name} | {seg} | {int(r['pembeli']):,} | {fmt(r['recall@10'])} | "
+            acc_rows.append(f"| {name} | {seg} | {int(r['buyers']):,} | {fmt(r['recall@10'])} | "
                             f"{fmt(r['ndcg@10'])} | {fmt(r['map@10'])} |")
         for seg in MAIN_SEGMENTS:
             lists = segments(per_buyer)[seg]["recommended"]

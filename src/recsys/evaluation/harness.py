@@ -183,12 +183,12 @@ def add_segments(
 def segments(per_buyer: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Slices of per_buyer for each report segment."""
     return {
-        "semua": per_buyer,
-        "baru": per_buyer[~per_buyer["returning"]],
-        "kembali": per_buyer[per_buyer["returning"]],
-        "semua tanpa berat (D3)": per_buyer[~per_buyer["heavy"]],
-        "tanpa history": per_buyer[~per_buyer["has_history"]],
-        "dengan history": per_buyer[per_buyer["has_history"]],
+        "all": per_buyer,
+        "new": per_buyer[~per_buyer["returning"]],
+        "returning": per_buyer[per_buyer["returning"]],
+        "all without heavy (D3)": per_buyer[~per_buyer["heavy"]],
+        "without history": per_buyer[~per_buyer["has_history"]],
+        "with history": per_buyer[per_buyer["has_history"]],
     }
 
 
@@ -197,14 +197,14 @@ def summarize(per_buyer: pd.DataFrame, k: int) -> pd.DataFrame:
     rows = []
     for name, part in segments(per_buyer).items():
         rows.append({
-            "segmen": name,
-            "pembeli": len(part),
+            "segment": name,
+            "buyers": len(part),
             f"recall@{k}": part[f"recall@{k}"].mean(),
             f"ndcg@{k}": part[f"ndcg@{k}"].mean(),
             f"map@{k}": part[f"map@{k}"].mean(),
-            "tanpa rekomendasi": int((part["n_recommended"] == 0).sum()),
+            "no recommendation": int((part["n_recommended"] == 0).sum()),
         })
-    return pd.DataFrame(rows).set_index("segmen")
+    return pd.DataFrame(rows).set_index("segment")
 
 
 def evaluate(

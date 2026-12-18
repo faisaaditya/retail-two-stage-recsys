@@ -94,8 +94,8 @@ def test_cart_echo_equals_global_for_buyers_without_history():
     args = dict(window=window, history=history, prior=prior, k=3, max_events=99, cutoff="session", gap_minutes=30)
     _, s_echo = evaluate(cart_echo(POP), **args)
     _, s_pop = evaluate(global_popularity(POP), **args)
-    assert s_echo.loc["tanpa history", "pembeli"] == 1
-    assert s_echo.loc["tanpa history", "recall@3"] == s_pop.loc["tanpa history", "recall@3"]
-    assert s_echo.loc["tanpa history", "ndcg@3"] == pytest.approx(s_pop.loc["tanpa history", "ndcg@3"])
+    assert s_echo.loc["without history", "buyers"] == 1
+    assert s_echo.loc["without history", "recall@3"] == s_pop.loc["without history", "recall@3"]
+    assert s_echo.loc["without history", "ndcg@3"] == pytest.approx(s_pop.loc["without history", "ndcg@3"])
     # visitor 2 has history (item 20) -> E03 differs from E01: [20, 10, 30] vs [10, 30, 20]
-    assert s_echo.loc["dengan history", "pembeli"] == 1
+    assert s_echo.loc["with history", "buyers"] == 1

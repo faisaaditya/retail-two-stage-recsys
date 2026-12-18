@@ -121,30 +121,30 @@ def test_evaluate_hand_computed():
     per_buyer, summary = evaluate(fixed, WINDOW, HISTORY, PRIOR, k=10, max_events=3, cutoff="purchase")
     n1 = 1 / (1 + 1 / math.log2(3))
     n2 = 1 / math.log2(3)
-    assert summary.loc["semua", "recall@10"] == pytest.approx((0.5 + 1) / 2)
-    assert summary.loc["semua", "ndcg@10"] == pytest.approx((n1 + n2) / 2)
+    assert summary.loc["all", "recall@10"] == pytest.approx((0.5 + 1) / 2)
+    assert summary.loc["all", "ndcg@10"] == pytest.approx((n1 + n2) / 2)
     # visitor 1 is returning (in PRIOR), visitor 2 is new
-    assert summary.loc["kembali", "recall@10"] == 0.5 and summary.loc["kembali", "pembeli"] == 1
-    assert summary.loc["baru", "recall@10"] == 1.0 and summary.loc["baru", "pembeli"] == 1
+    assert summary.loc["returning", "recall@10"] == 0.5 and summary.loc["returning", "buyers"] == 1
+    assert summary.loc["new", "recall@10"] == 1.0 and summary.loc["new", "buyers"] == 1
     # D3: visitor 2 has 6 events in the test window > 3 -> left out of the extra report; visitor 1 has 5 > 3 too
-    assert summary.loc["semua tanpa berat (D3)", "pembeli"] == 0
+    assert summary.loc["all without heavy (D3)", "buyers"] == 0
     _, summary_4 = evaluate(fixed, WINDOW, HISTORY, PRIOR, k=10, max_events=5, cutoff="purchase")
     # threshold 5: visitor 1 (5 events) stays, visitor 2 (6 events) is left out
-    assert summary_4.loc["semua tanpa berat (D3)", "pembeli"] == 1
-    assert summary_4.loc["semua tanpa berat (D3)", "recall@10"] == 0.5
+    assert summary_4.loc["all without heavy (D3)", "buyers"] == 1
+    assert summary_4.loc["all without heavy (D3)", "recall@10"] == 0.5
 
 
 def test_heavy_counted_in_evaluation_window_only():
     # visitor 1 has many events in PRIOR, but D3 counts in the test window only
     prior = pd.concat([PRIOR, events([(1, "view", 5, t) for t in range(100, 120)])], ignore_index=True)
     _, summary = evaluate(lambda r, h, k: recs({}), WINDOW, HISTORY, prior, k=10, max_events=5, cutoff="purchase")
-    assert summary.loc["semua tanpa berat (D3)", "pembeli"] == 1
+    assert summary.loc["all without heavy (D3)", "buyers"] == 1
 
 
 def test_missing_recommendations_score_zero_and_are_counted():
     _, summary = evaluate(lambda r, h, k: recs({1: [7]}), WINDOW, HISTORY, PRIOR, k=10, max_events=99, cutoff="purchase")
-    assert summary.loc["semua", "tanpa rekomendasi"] == 1
-    assert summary.loc["semua", "recall@10"] == pytest.approx((0.5 + 0) / 2)
+    assert summary.loc["all", "no recommendation"] == 1
+    assert summary.loc["all", "recall@10"] == pytest.approx((0.5 + 0) / 2)
 
 
 def test_score_uses_rank_not_row_order_and_cuts_at_k():
@@ -228,11 +228,11 @@ def test_session_vs_purchase_cutoff_hand_computed():
 
     # purchase: visitor 1 viewed 5, 6, 7 before minute 1010 -> hits 7 of {7, 8} = 0,5; visitor 2 viewed 3 -> 1
     _, s_p = evaluate(echo, S_WINDOW, S_HISTORY, S_PRIOR, k=10, max_events=99, cutoff="purchase")
-    assert s_p.loc["semua", "recall@10"] == pytest.approx(0.75)
+    assert s_p.loc["all", "recall@10"] == pytest.approx(0.75)
     # session: visitor 1 only has 5, 6 -> 0; visitor 2 has no history -> 0
     _, s_s = evaluate(echo, S_WINDOW, S_HISTORY, S_PRIOR, k=10, max_events=99, cutoff="session", gap_minutes=30)
-    assert s_s.loc["semua", "recall@10"] == 0.0
-    assert s_s.loc["semua", "tanpa rekomendasi"] == 1
+    assert s_s.loc["all", "recall@10"] == 0.0
+    assert s_s.loc["all", "no recommendation"] == 1
 
 
 def test_bad_cutoff_rejected():
@@ -245,10 +245,10 @@ def test_history_segments_follow_cutoff():
     pb, s_s = evaluate(lambda r, h, k: recs({}), S_WINDOW, S_HISTORY, S_PRIOR, k=10, max_events=99,
                        cutoff="session", gap_minutes=30)
     assert pb.set_index("visitorid")["has_history"].to_dict() == {1: True, 2: False}
-    assert s_s.loc["tanpa history", "pembeli"] == 1 and s_s.loc["dengan history", "pembeli"] == 1
+    assert s_s.loc["without history", "buyers"] == 1 and s_s.loc["with history", "buyers"] == 1
     # cutoff purchase: visitor 2 has a view at minute 990 before buying -> both with history
     _, s_p = evaluate(lambda r, h, k: recs({}), S_WINDOW, S_HISTORY, S_PRIOR, k=10, max_events=99, cutoff="purchase")
-    assert s_p.loc["tanpa history", "pembeli"] == 0 and s_p.loc["dengan history", "pembeli"] == 2
+    assert s_p.loc["without history", "buyers"] == 0 and s_p.loc["with history", "buyers"] == 2
 
 
 def test_history_segment_scores_hand_computed():
@@ -256,9 +256,9 @@ def test_history_segment_scores_hand_computed():
     # visitor 1 (with history) relevant {7, 8} -> 1/2; visitor 2 (without history) relevant {3} -> 0; all = 0,25
     _, s = evaluate(lambda r, h, k: recs({v: [7] for v in r["visitorid"]}), S_WINDOW, S_HISTORY, S_PRIOR,
                     k=10, max_events=99, cutoff="session", gap_minutes=30)
-    assert s.loc["dengan history", "recall@10"] == 0.5
-    assert s.loc["tanpa history", "recall@10"] == 0.0
-    assert s.loc["semua", "recall@10"] == 0.25
+    assert s.loc["with history", "recall@10"] == 0.5
+    assert s.loc["without history", "recall@10"] == 0.0
+    assert s.loc["all", "recall@10"] == 0.25
 
 
 # --- extra metrics: MAP@K, coverage, long-tail share
@@ -310,7 +310,7 @@ def test_evaluate_reports_map_and_recommended_lists():
         return recs({1: [5, 7], 2: [4]})
 
     per_buyer, summary = evaluate(fixed, WINDOW, HISTORY, PRIOR, k=10, max_events=99, cutoff="purchase")
-    assert summary.loc["semua", "map@10"] == pytest.approx((0.25 + 1) / 2)
+    assert summary.loc["all", "map@10"] == pytest.approx((0.25 + 1) / 2)
     assert per_buyer.set_index("visitorid")["recommended"].to_dict() == {1: (5, 7), 2: (4,)}
 
 

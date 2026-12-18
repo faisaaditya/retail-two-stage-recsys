@@ -36,7 +36,7 @@ from recsys.evaluation.harness import evaluate, history_before, make_targets  # 
 
 SEED = 42  # E00, first seed in DESIGN.md
 K = 10
-SEGMENTS = ["semua", "baru", "kembali", "semua tanpa berat (D3)", "tanpa history", "dengan history"]
+SEGMENTS = ["all", "new", "returning", "all without heavy (D3)", "without history", "with history"]
 
 
 def echo_ceiling(window: pd.DataFrame, history: pd.DataFrame, cutoff: str) -> tuple[float, float]:
@@ -91,7 +91,7 @@ def main() -> None:
             _, summary = evaluate(model, window, history, prior, k=K, cutoff=cutoff)
             for seg in SEGMENTS:
                 row = summary.loc[seg]
-                print(f"| {name} | {seg} | {int(row['pembeli']):,} | {fmt(row['recall@10'])} | {fmt(row['ndcg@10'])} |")
+                print(f"| {name} | {seg} | {int(row['buyers']):,} | {fmt(row['recall@10'])} | {fmt(row['ndcg@10'])} |")
         print()
         for cutoff in ("session", "purchase"):
             per_buyer, pooled = echo_ceiling(window, history, cutoff)

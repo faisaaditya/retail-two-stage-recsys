@@ -30,7 +30,7 @@ from recsys.evaluation.harness import evaluate  # noqa: E402
 
 K = 10
 GRID = [1, 3, 7, 14, 30, None]  # None = all events before pred_ts
-SEGMENTS = ["semua", "baru", "kembali", "semua tanpa berat (D3)", "tanpa history", "dengan history"]
+SEGMENTS = ["all", "new", "returning", "all without heavy (D3)", "without history", "with history"]
 
 
 def label(days: int | None) -> str:
@@ -52,7 +52,7 @@ def load_recent_days() -> int | None:
 def print_rows(name: str, summary: pd.DataFrame) -> None:
     for seg in SEGMENTS:
         r = summary.loc[seg]
-        print(f"| {name} | {seg} | {int(r['pembeli']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} |")
+        print(f"| {name} | {seg} | {int(r['buyers']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} |")
 
 
 def main() -> None:
@@ -73,14 +73,14 @@ def main() -> None:
         print("| N | Recall@10 all | NDCG@10 all | Recall@10 without history | Recall@10 with history |")
         print("|---|---|---|---|---|")
         _, s = evaluate(global_popularity(static), window, history, prior, k=K)
-        print(f"| E01 (static) | {fmt(s.loc['semua', 'recall@10'])} | {fmt(s.loc['semua', 'ndcg@10'])} | "
-              f"{fmt(s.loc['tanpa history', 'recall@10'])} | {fmt(s.loc['dengan history', 'recall@10'])} |")
+        print(f"| E01 (static) | {fmt(s.loc['all', 'recall@10'])} | {fmt(s.loc['all', 'ndcg@10'])} | "
+              f"{fmt(s.loc['without history', 'recall@10'])} | {fmt(s.loc['with history', 'recall@10'])} |")
         scores = {}
         for days in GRID:
             _, s = evaluate(recent_popularity(history, days, static), window, history, prior, k=K)
-            scores[days] = (s.loc["semua", "recall@10"], s.loc["semua", "ndcg@10"])
+            scores[days] = (s.loc["all", "recall@10"], s.loc["all", "ndcg@10"])
             print(f"| {label(days)} | {fmt(scores[days][0])} | {fmt(scores[days][1])} | "
-                  f"{fmt(s.loc['tanpa history', 'recall@10'])} | {fmt(s.loc['dengan history', 'recall@10'])} |")
+                  f"{fmt(s.loc['without history', 'recall@10'])} | {fmt(s.loc['with history', 'recall@10'])} |")
         best = max(GRID, key=lambda d: scores[d])  # Recall@10, then NDCG@10
         print(f"\nChosen N (rule: highest Recall@10 all, ties -> NDCG@10): {label(best)}")
         print(f"Write to configs/popularity.yaml: recent_days: {best or 0}")

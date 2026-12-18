@@ -27,7 +27,7 @@ EXPERIMENT = "retail-two-stage-recsys"
 
 
 def metric_name(segment: str, metric: str) -> str:
-    """Metric name that MLflow accepts: `recall@10` + `dengan history` -> `recall_at_10/dengan_history`."""
+    """Metric name that MLflow accepts: `recall@10` + `with history` -> `recall_at_10/with_history`."""
     def slug(s: str) -> str:
         return re.sub(r"_+", "_", re.sub(r"[^0-9A-Za-z_.-]", "_", s.replace("@", "_at_"))).strip("_")
     return f"{slug(metric)}/{slug(segment)}"
@@ -35,15 +35,15 @@ def metric_name(segment: str, metric: str) -> str:
 
 def summary_metrics(summary: pd.DataFrame, columns: list[str] | None = None) -> dict[str, float]:
     """Harness summary (index = segment, columns = metrics) -> {metric name: value}; NaN is skipped."""
-    cols = columns or [c for c in summary.columns if c != "pembeli"]
+    cols = columns or [c for c in summary.columns if c != "buyers"]
     out = {}
     for seg, row in summary.iterrows():
         for c in cols:
             v = row[c]
             if pd.notna(v):
                 out[metric_name(str(seg), c)] = float(v)
-        if "pembeli" in summary.columns:
-            out[metric_name(str(seg), "buyers")] = float(row["pembeli"])
+        if "buyers" in summary.columns:
+            out[metric_name(str(seg), "buyers")] = float(row["buyers"])
     return out
 
 

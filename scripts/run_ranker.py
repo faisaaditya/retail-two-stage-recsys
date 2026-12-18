@@ -126,7 +126,7 @@ def report(results: dict, reference: str) -> None:
     for name, (_, s) in results.items():
         for seg in SEGMENTS:
             r = s.loc[seg]
-            print(f"| {name} | {seg} | {int(r['pembeli']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} | "
+            print(f"| {name} | {seg} | {int(r['buyers']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} | "
                   f"{fmt(r['map@10'])} |")
     print(f"\nPaired difference against {reference} (bootstrap, 95% interval):\n")
     print("| Run | Segment | Metric | Difference | 95% interval | Wins / losses |")
@@ -136,7 +136,7 @@ def report(results: dict, reference: str) -> None:
         if name == reference:
             continue
         a = pb.set_index("visitorid")
-        for seg_name, mask in (("semua", None), ("tanpa history", False), ("dengan history", True)):
+        for seg_name, mask in (("all", None), ("without history", False), ("with history", True)):
             aa, bb = (a, ref) if mask is None else (a[a["has_history"] == mask], ref[ref["has_history"] == mask])
             for metric in ("recall@10", "ndcg@10"):
                 r = paired_bootstrap(aa[metric], bb[metric])
@@ -223,13 +223,13 @@ def run_step(args, t: NullTracker) -> None:
                     key = (nw, lr, md)
                     runs[key] = (b, res)
                     sm = res[1]
-                    rows.append((key, sm.loc["semua", "ndcg@10"], sm.loc["semua", "recall@10"],
-                                 sm.loc["dengan history", "recall@10"], b.best_iteration))
+                    rows.append((key, sm.loc["all", "ndcg@10"], sm.loc["all", "recall@10"],
+                                 sm.loc["with history", "recall@10"], b.best_iteration))
         print("\n| Windows | Learning rate | Min. rows per leaf | Best iteration | NDCG@10 all | Recall@10 all "
               "| Recall@10 with history |\n|---|---|---|---|---|---|---|")
         e = e07[1]
-        print(f"| E07-first | | | | {fmt(e.loc['semua', 'ndcg@10'])} | {fmt(e.loc['semua', 'recall@10'])} | "
-              f"{fmt(e.loc['dengan history', 'recall@10'])} |")
+        print(f"| E07-first | | | | {fmt(e.loc['all', 'ndcg@10'])} | {fmt(e.loc['all', 'recall@10'])} | "
+              f"{fmt(e.loc['with history', 'recall@10'])} |")
         for (nw, lr, md), nd, rc10, rh, it in rows:
             print(f"| {nw} | {fmt(lr)} | {md} | {it} | {fmt(nd)} | {fmt(rc10)} | {fmt(rh)} |")
         best = max(rows, key=lambda r: (r[1], r[2]))

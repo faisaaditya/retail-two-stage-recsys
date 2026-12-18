@@ -32,7 +32,7 @@ from recsys.evaluation.harness import evaluate, load_candidate_n, load_session_g
 from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 
 K = 10
-SEGMENTS = ["semua", "baru", "kembali", "semua tanpa berat (D3)", "tanpa history", "dengan history"]
+SEGMENTS = ["all", "new", "returning", "all without heavy (D3)", "without history", "with history"]
 UNIFORM = {"view": 1.0, "addtocart": 1.0, "transaction": 1.0}
 
 
@@ -70,7 +70,7 @@ def print_results(results: dict, candidate_n: int) -> None:
     for name, (_, s, _, s_n) in results.items():
         for seg in SEGMENTS:
             r = s.loc[seg]
-            print(f"| {name} | {seg} | {int(r['pembeli']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} | "
+            print(f"| {name} | {seg} | {int(r['buyers']):,} | {fmt(r['recall@10'])} | {fmt(r['ndcg@10'])} | "
                   f"{fmt(r['map@10'])} | {fmt(s_n.loc[seg, f'recall@{candidate_n}'])} |")
 
 
@@ -82,7 +82,7 @@ def print_bootstrap(results: dict, reference: str, candidate_n: int) -> None:
     for name, res in results.items():
         if name == reference:
             continue
-        for seg_name, seg_mask in (("semua", None), ("dengan history", "has_history")):
+        for seg_name, seg_mask in (("all", None), ("with history", "has_history")):
             for metric, idx in (("recall@10", 0), ("ndcg@10", 0), (f"recall@{candidate_n}", 2)):
                 a = res[idx].set_index("visitorid")
                 b = ref[idx].set_index("visitorid")
@@ -139,8 +139,8 @@ def run_step(args, t: NullTracker) -> None:
                 name = f"E06 ({'cosine' if cosine else 'raw'}, {'intent' if intent else 'uniform'})"
                 res = run({name: covisit_model(tab, cc["n_seeds"], "none", fill, static)}, window, history, prior,
                           candidate_n)
-                grid[(cosine, intent)] = (res[name][3].loc["semua", f"recall@{candidate_n}"],
-                                          res[name][1].loc["semua", "recall@10"], name, tab)
+                grid[(cosine, intent)] = (res[name][3].loc["all", f"recall@{candidate_n}"],
+                                          res[name][1].loc["all", "recall@10"], name, tab)
                 print_results(res, candidate_n)
                 print()
         best = max(grid, key=lambda g: grid[g][:2])
