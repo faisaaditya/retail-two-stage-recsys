@@ -33,6 +33,7 @@ from recsys.data.clean import clean_split, load_max_events  # noqa: E402
 from recsys.data.load import load_category_map, load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.harness import evaluate, history_before, make_targets  # noqa: E402
+from recsys.formatting import fmt  # noqa: E402
 
 SEED = 42  # E00, first seed in DESIGN.md
 K = 10
@@ -51,10 +52,6 @@ def echo_ceiling(window: pd.DataFrame, history: pd.DataFrame, cutoff: str) -> tu
     per_buyer = sum(a / b for a, b in hits) / len(hits)
     pooled = sum(a for a, _ in hits) / sum(b for _, b in hits)
     return per_buyer, pooled
-
-
-def fmt(x: float) -> str:
-    return f"{x:.4f}".replace(".", ",")
 
 
 def main() -> None:

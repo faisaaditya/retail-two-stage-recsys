@@ -35,7 +35,7 @@ def recs(rows: dict[int, list[int]]) -> pd.DataFrame:
 
 
 def test_recall_counts_hits_in_top_k():
-    # relevant {1, 2}; top-2 = [1, 9] -> 1 hit of 2 = 0,5; top-3 = [1, 9, 2] -> 2 of 2 = 1
+    # relevant {1, 2}; top-2 = [1, 9] -> 1 hit of 2 = 0.5; top-3 = [1, 9, 2] -> 2 of 2 = 1
     assert recall_at_k([1, 9, 2], {1, 2}, k=2) == 0.5
     assert recall_at_k([1, 9, 2], {1, 2}, k=3) == 1.0
 
@@ -47,7 +47,7 @@ def test_recall_denominator_is_all_unique_bought_items():
 
 def test_ndcg_hand_computed():
     # relevant {1, 2}, list [9, 1, 2]:
-    # DCG = 1/log2(3) + 1/log2(4) = 0,6309 + 0,5 = 1,1309; IDCG = 1 + 1/log2(3) = 1,6309; NDCG = 0,6934
+    # DCG = 1/log2(3) + 1/log2(4) = 0.6309 + 0.5 = 1.1309; IDCG = 1 + 1/log2(3) = 1.6309; NDCG = 0.6934
     expected = (1 / math.log2(3) + 1 / math.log2(4)) / (1 + 1 / math.log2(3))
     assert ndcg_at_k([9, 1, 2], {1, 2}, k=3) == pytest.approx(expected)
     assert ndcg_at_k([9, 1, 2], {1, 2}, k=3) == pytest.approx(0.6934, abs=1e-4)
@@ -113,8 +113,8 @@ def test_model_never_sees_labels_or_future():
 
 
 def test_evaluate_hand_computed():
-    # visitor 1: relevant {7, 8}, list [7, 5] -> recall 1/2; NDCG = 1 / (1 + 1/log2(3)) = 0,6131
-    # visitor 2: relevant {4},    list [9, 4] -> recall 1;   NDCG = (1/log2(3)) / 1 = 0,6309
+    # visitor 1: relevant {7, 8}, list [7, 5] -> recall 1/2; NDCG = 1 / (1 + 1/log2(3)) = 0.6131
+    # visitor 2: relevant {4},    list [9, 4] -> recall 1;   NDCG = (1/log2(3)) / 1 = 0.6309
     def fixed(requests, history, k):
         return recs({1: [7, 5], 2: [9, 4]})
 
@@ -226,7 +226,7 @@ def test_session_vs_purchase_cutoff_hand_computed():
         h = history.sort_values("timestamp", ascending=False).drop_duplicates(["visitorid", "itemid"])
         return recs({v: g["itemid"].tolist()[:k] for v, g in h.groupby("visitorid")})
 
-    # purchase: visitor 1 viewed 5, 6, 7 before minute 1010 -> hits 7 of {7, 8} = 0,5; visitor 2 viewed 3 -> 1
+    # purchase: visitor 1 viewed 5, 6, 7 before minute 1010 -> hits 7 of {7, 8} = 0.5; visitor 2 viewed 3 -> 1
     _, s_p = evaluate(echo, S_WINDOW, S_HISTORY, S_PRIOR, k=10, max_events=99, cutoff="purchase")
     assert s_p.loc["all", "recall@10"] == pytest.approx(0.75)
     # session: visitor 1 only has 5, 6 -> 0; visitor 2 has no history -> 0
@@ -253,7 +253,7 @@ def test_history_segments_follow_cutoff():
 
 def test_history_segment_scores_hand_computed():
     # fixed list [7] for every buyer:
-    # visitor 1 (with history) relevant {7, 8} -> 1/2; visitor 2 (without history) relevant {3} -> 0; all = 0,25
+    # visitor 1 (with history) relevant {7, 8} -> 1/2; visitor 2 (without history) relevant {3} -> 0; all = 0.25
     _, s = evaluate(lambda r, h, k: recs({v: [7] for v in r["visitorid"]}), S_WINDOW, S_HISTORY, S_PRIOR,
                     k=10, max_events=99, cutoff="session", gap_minutes=30)
     assert s.loc["with history", "recall@10"] == 0.5
@@ -267,9 +267,9 @@ def test_history_segment_scores_hand_computed():
 def test_average_precision_hand_computed():
     from recsys.evaluation.metrics import average_precision_at_k as ap
 
-    # relevant {1, 2}, list [1, 9, 2]: hits at position 1 (P = 1/1) and 3 (P = 2/3) -> (1 + 2/3) / min(3, 2) = 0,8333
+    # relevant {1, 2}, list [1, 9, 2]: hits at position 1 (P = 1/1) and 3 (P = 2/3) -> (1 + 2/3) / min(3, 2) = 0.8333
     assert ap([1, 9, 2], {1, 2}, k=3) == pytest.approx((1 + 2 / 3) / 2)
-    # k = 2: only position 1 hits -> 1 / min(2, 2) = 0,5
+    # k = 2: only position 1 hits -> 1 / min(2, 2) = 0.5
     assert ap([1, 9, 2], {1, 2}, k=2) == 0.5
     # 12 relevant items, k = 10, all 10 positions hit -> 10 / min(10, 12) = 1
     assert ap(list(range(10)), set(range(12)), k=10) == 1.0
@@ -288,7 +288,7 @@ def test_coverage_counts_catalogue_items_only():
 def test_long_tail_share_is_mean_per_list():
     from recsys.evaluation.metrics import long_tail_share
 
-    # head {1}: list [1, 2] -> 1/2 tail, [3, 4] -> 2/2 tail, empty list skipped -> (0,5 + 1) / 2 = 0,75
+    # head {1}: list [1, 2] -> 1/2 tail, [3, 4] -> 2/2 tail, empty list skipped -> (0.5 + 1) / 2 = 0.75
     assert long_tail_share([[1, 2], [3, 4], []], head={1}) == pytest.approx(0.75)
     assert math.isnan(long_tail_share([[]], head={1}))
 
@@ -297,15 +297,15 @@ def test_head_items_cover_share_of_popularity():
     from recsys.evaluation.metrics import head_items
 
     pop = pd.Series({10: 5, 20: 3, 30: 1, 40: 1, 50: 0})  # total 10
-    assert head_items(pop, 0.5) == {10}  # 5/10 = 0,5 already reaches the share
-    assert head_items(pop, 0.6) == {10, 20}  # 0,5 < 0,6 -> add 20 (0,8)
+    assert head_items(pop, 0.5) == {10}  # 5/10 = 0.5 already reaches the share
+    assert head_items(pop, 0.6) == {10, 20}  # 0.5 < 0.6 -> add 20 (0.8)
     assert head_items(pop, 1.0) == {10, 20, 30, 40}  # an item with count 0 is never head
     with pytest.raises(ValueError):
         head_items(pop, 0)
 
 
 def test_evaluate_reports_map_and_recommended_lists():
-    # visitor 1: relevant {7, 8}, list [5, 7] -> AP = (1/2) / 2 = 0,25; visitor 2: relevant {4}, list [4] -> 1
+    # visitor 1: relevant {7, 8}, list [5, 7] -> AP = (1/2) / 2 = 0.25; visitor 2: relevant {4}, list [4] -> 1
     def fixed(requests, history, k):
         return recs({1: [5, 7], 2: [4]})
 

@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from run_covisit import SEGMENTS, UNIFORM, fmt, intent_weights, load_covisit_config  # noqa: E402
+from run_covisit import SEGMENTS, UNIFORM, intent_weights, load_covisit_config  # noqa: E402
 
 from recsys.candidates.baselines import item_popularity  # noqa: E402
 from recsys.candidates.covisit import build_covisitation  # noqa: E402
@@ -40,6 +40,7 @@ from recsys.evaluation.harness import (  # noqa: E402
     evaluate, history_before, load_candidate_n, load_session_gap_minutes, make_targets,
 )
 from recsys.features.build import FEATURES, FeatureContext, build_features, e07_first_model  # noqa: E402
+from recsys.formatting import fmt  # noqa: E402
 from recsys.ranker.lgbm import (  # noqa: E402
     add_labels, keep_groups_with_positive, params_from_config, ranker_model, train_ranker,
 )

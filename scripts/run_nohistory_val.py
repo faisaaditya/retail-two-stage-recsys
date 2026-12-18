@@ -4,7 +4,7 @@
 
 Test is not used. This script does not choose or change a model; it measures four things for validation
 buyers without events before the prediction time (D1: start of the purchase session):
-  1. E07-first with the current prediction time (must match experiments.md: 0,0499 / 0,1212);
+  1. E07-first with the current prediction time (must match experiments.md: 0.0499 / 0.1212);
   2. what the purchase session holds before the first purchase (how many buyers have events, how many
      have the bought item as their first item);
   3. option B comparison (deferred): the prediction time moved to after the first 1 or 3 events of the purchase
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from run_covisit import UNIFORM, fmt, intent_weights, load_covisit_config  # noqa: E402
+from run_covisit import UNIFORM, intent_weights, load_covisit_config  # noqa: E402
 
 from recsys.candidates.baselines import item_popularity  # noqa: E402
 from recsys.candidates.covisit import build_covisitation, covisit_model  # noqa: E402
@@ -36,6 +36,7 @@ from recsys.data.clean import clean_split, load_max_events  # noqa: E402
 from recsys.data.load import load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.harness import history_before, load_session_gap_minutes, make_targets, score  # noqa: E402
+from recsys.formatting import fmt  # noqa: E402
 
 
 def main() -> None:
@@ -103,7 +104,7 @@ def main() -> None:
     print(f"| Has >= 1 event | {len(n_ctx):,} ({len(n_ctx) / len(nohist):.1%}) |")
     print(f"| Median number of events | {n_ctx.median():.0f} |")
     print(f"| First event item = bought item | {same.sum():,} of {len(first):,} ({same.mean():.1%}) |")
-    print(f"| Median minutes from first event to purchase | {minutes.median():.1f} |".replace(".", ","))
+    print(f"| Median minutes from first event to purchase | {minutes.median():.1f} |")
 
     rel = t.explode("relevant")
     buyers = rel.groupby("relevant")["visitorid"].nunique().sort_values(ascending=False, kind="stable")

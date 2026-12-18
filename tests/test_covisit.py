@@ -76,7 +76,7 @@ def test_session_cap_keeps_latest_items_and_top_m():
 
 def test_covisit_lists_weight_recent_seeds_higher():
     tab = {10: (np.array([20, 30]), np.array([1.0, 1.0])), 11: (np.array([30]), np.array([1.0]))}
-    # latest seed 11 (weight 1), then 10 (weight 1/2): score 30 = 1 + 0,5 = 1,5; score 20 = 0,5
+    # latest seed 11 (weight 1), then 10 (weight 1/2): score 30 = 1 + 0.5 = 1.5; score 20 = 0.5
     history = events([(1, "view", 10, 0), (1, "view", 11, MIN)])
     assert covisit_lists(history, tab, n_seeds=5)[1] == [30, 20]
     assert covisit_lists(history, tab, n_seeds=1)[1] == [30]  # only seed 11
@@ -108,7 +108,7 @@ def test_paired_bootstrap_hand_checks():
     a = pd.Series([1.0, 1.0, 0.0, 0.5], index=[1, 2, 3, 4])
     b = pd.Series([0.0, 1.0, 0.0, 1.0], index=[1, 2, 3, 4])
     r = paired_bootstrap(a, b, samples=2000, seed=1)
-    # difference per buyer: +1, 0, 0, -0,5 -> mean 0,125; 1 win, 1 loss
+    # difference per buyer: +1, 0, 0, -0.5 -> mean 0.125; 1 win, 1 loss
     assert r.mean == pytest.approx(0.125) and (r.wins, r.losses, r.n) == (1, 1, 4)
     assert r.low <= r.mean <= r.high
     same = paired_bootstrap(b, b, samples=100, seed=1)

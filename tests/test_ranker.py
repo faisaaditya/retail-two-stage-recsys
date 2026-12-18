@@ -38,7 +38,7 @@ class Const:
 def test_rank_frame_orders_by_score_then_candidate_position():
     f = frame([(1, 10, 1, 0), (1, 11, 2, 0), (1, 12, 3, 0), (2, 20, 1, 0)])
     out = rank_frame(f, Const([0.1, 0.5, 0.5, 0.0]), k=2)
-    assert out[out["visitorid"] == 1]["itemid"].tolist() == [11, 12]  # tie at 0,5: smaller E07-first position first
+    assert out[out["visitorid"] == 1]["itemid"].tolist() == [11, 12]  # tie at 0.5: smaller E07-first position first
     assert out[out["visitorid"] == 2]["rank"].tolist() == [1]
 
 

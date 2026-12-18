@@ -27,6 +27,7 @@ from recsys.data.clean import clean_split, load_max_events  # noqa: E402
 from recsys.data.load import load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.harness import evaluate  # noqa: E402
+from recsys.formatting import fmt  # noqa: E402
 
 K = 10
 GRID = [1, 3, 7, 14, 30, None]  # None = all events before pred_ts
@@ -34,11 +35,7 @@ SEGMENTS = ["all", "new", "returning", "all without heavy (D3)", "without histor
 
 
 def label(days: int | None) -> str:
-    return "no limit" if days is None else f"{days} days"
-
-
-def fmt(x: float) -> str:
-    return f"{x:.4f}".replace(".", ",")
+    return "no limit" if days is None else f"{days} day" + ("" if days == 1 else "s")
 
 
 def load_recent_days() -> int | None:

@@ -29,15 +29,12 @@ from recsys.data.load import load_events  # noqa: E402
 from recsys.data.split import temporal_split  # noqa: E402
 from recsys.evaluation.compare import paired_bootstrap  # noqa: E402
 from recsys.evaluation.harness import evaluate, load_candidate_n, load_session_gap_minutes  # noqa: E402
+from recsys.formatting import fmt  # noqa: E402
 from recsys.tracking import NullTracker, summary_metrics, tracker  # noqa: E402
 
 K = 10
 SEGMENTS = ["all", "new", "returning", "all without heavy (D3)", "without history", "with history"]
 UNIFORM = {"view": 1.0, "addtocart": 1.0, "transaction": 1.0}
-
-
-def fmt(x: float) -> str:
-    return f"{x:+.4f}".replace(".", ",") if x < 0 else f"{x:.4f}".replace(".", ",")
 
 
 def load_covisit_config() -> dict[str, int]:

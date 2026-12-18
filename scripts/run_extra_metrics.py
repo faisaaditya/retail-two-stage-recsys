@@ -39,14 +39,11 @@ from recsys.evaluation.harness import (  # noqa: E402
     segments,
 )
 from recsys.evaluation.metrics import coverage, head_items, long_tail_share  # noqa: E402
+from recsys.formatting import fmt  # noqa: E402
 
 SEED = 42
 K = 10
 MAIN_SEGMENTS = ["all", "without history", "with history"]
-
-
-def fmt(x: float) -> str:
-    return f"{x:.4f}".replace(".", ",")
 
 
 def main() -> None:
