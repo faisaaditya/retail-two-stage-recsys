@@ -34,7 +34,7 @@ An online store wants to show each visitor the products they are most likely to 
 |---|---|
 | Hardware | Laptop, CPU only, about 16 GB RAM, WSL Ubuntu |
 | Latency | p95 < 100 ms for `/recommend` (README; measurement conditions in AC8) |
-| Memory of the serving process | **to decide** after the first ranker is trained |
+| Memory of the serving process | No fixed limit. Measured as process RSS, not `docker stats` (decision M1, 2026-12-17): 1.32 to 1.41 GB after options A and B, peak 1,458 MB (`latency.md`, How to measure memory). A memory limit (option M2) is deferred (decided 2026-12-17, `latency.md`, Options) |
 | Cold start | about 81% of test buyers have no events in train + val; 58.9% (623 of 1,057) of test buyers have no events at all before their purchase session, including earlier visits in the test window (`session-gap.md`); must get useful results |
 | Data | RetailRocket only; item properties hashed except category |
 | Dependencies | minimal; each new one recorded in `docs/setup.md` |
@@ -45,8 +45,8 @@ An online store wants to show each visitor the products they are most likely to 
 |---|---|---|
 | AC1 | Every model evaluated by the same harness, same split, same buyers | yes/no |
 | AC2 | Random recommender scores near zero (harness sanity check) | yes/no |
-| AC3 | Main model beats global popularity on Recall@10 and NDCG@10, test window, all buyers. Main model = E07-first (decided 2026-12-17, `experiments.md`): echo of the buyer's history, then co-visitation, then rolling popularity. E08 (LightGBM LambdaRank) is only an optional reranker for buyers with history; it is not used as the main model because R4 fails on Recall@10 | beats; margin **to decide** |
-| AC4 | The optional reranker (E08), if used, beats the list it reranks, E07-first (the best candidate source), on NDCG@10 | paired bootstrap per buyer (`DESIGN.md`, Significance): the confidence interval of the NDCG@10 difference does not include zero; confidence level **to decide** (the usual 95%) |
+| AC3 | Main model beats global popularity on Recall@10 and NDCG@10, test window, all buyers. Main model = E07-first (decided 2026-12-17, `experiments.md`): echo of the buyer's history, then co-visitation, then rolling popularity. E08 (LightGBM LambdaRank) is only an optional reranker for buyers with history; it is not used as the main model because R4 fails on Recall@10 | paired bootstrap per buyer (`DESIGN.md`, Significance), E07-first minus E01: the 95% interval is above zero for Recall@10 and for NDCG@10. Decided 2026-12-18, after the test numbers were known. **Met** (`experiments.md`, AC3 check): Recall@10 +0.2488 [0.2235, 0.2758], NDCG@10 +0.2204 [0.1970, 0.2455] |
+| AC4 | The optional reranker (E08), if used, beats the list it reranks, E07-first (the best candidate source), on NDCG@10 | paired bootstrap per buyer (`DESIGN.md`, Significance): the confidence interval of the NDCG@10 difference does not include zero; confidence level 95% (decided 2026-12-17, `DESIGN.md`, Significance) |
 | AC5 | Results reported separately for new and returning buyers | yes/no |
 | AC6 | Candidate recall@N reported (upper bound for any reranker) | N = 200 (decided 2026-12-17, `configs/eval.yaml`). Minimum (decided 2026-12-17): candidate recall@200 on test ≥ 0.35 for all buyers and ≥ 0.70 for buyers with history. This is a regression floor set **after** the measurement, from the E07-first test results (0.3540 and 0.7117, `experiments.md`), not a target written before the experiment. Later changes to the candidate sources must not fall below it |
 | AC7 | No leakage: all features use only events before the label cutoff, with a pytest that checks it. Events of other visitors may be used if they happen before the prediction time, including in the val/test windows (decision 2026-12-17, `DESIGN.md`) | test passes |

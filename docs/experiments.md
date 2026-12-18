@@ -749,6 +749,22 @@ Options discussed: A (a better popularity list, D1 stays), B (an "item context" 
 
 **Decision 2026-12-18 (project owner): option D.** D1 does not change. Buyers without history are accepted as a cold-start limit, with the numbers above as a note. Option B is deferred as a possible next step: if it is done, report the version without echo as its main number, because the version with echo mostly repeats the item being viewed. Options A and C are not done.
 
+### AC3 check: E07-first against E01 (test, 2026-12-18)
+
+AC3 (`PRD.md`) asks the main model to beat global popularity on Recall@10 and NDCG@10, test window, all buyers. Margin decided 2026-12-18 by the project owner, after the test numbers were known: the 95% interval of the paired bootstrap per buyer (E07-first minus E01) must be above zero for both metrics, the same method as AC4. No model or setting changed; `python scripts/run_ac3.py` evaluates the two existing models again (E01 as in `run_baselines.py`, E07-first as in `run_covisit.py test`) and runs the bootstrap (5,000 samples, seed 42, `configs/eval.yaml`).
+
+| Run | Segment | Buyers | Recall@10 | NDCG@10 |
+|---|---|---|---|---|
+| E01 | all | 1,057 | 0.0284 | 0.0253 |
+| E07-first | all | 1,057 | 0.2772 | 0.2457 |
+
+| Run | Segment | Metric | Difference | 95% interval | Wins / losses |
+|---|---|---|---|---|---|
+| E07-first vs E01 | all | recall@10 | 0.2488 | [0.2235, 0.2758] | 298 / 15 |
+| E07-first vs E01 | all | ndcg@10 | 0.2204 | [0.1970, 0.2455] | 303 / 26 |
+
+Reading: both intervals are well above zero, so AC3 is met. The Recall@10 and NDCG@10 of both runs equal the earlier E01 and E07-first rows.
+
 ## Planned ablations (week 6)
 
 Run after the first full ranker works. Each removes one part and measures the drop.
