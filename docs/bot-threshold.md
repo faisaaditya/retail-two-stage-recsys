@@ -1,51 +1,51 @@
-# Ambang bot: p99,9 event per visitor
+# Bot threshold: p99.9 of events per visitor
 
-Dihitung 2026-12-17 di `notebooks/01_eda.ipynb` dari `data/raw/events.csv`. Dipindah dari `docs/data-check.md` supaya tidak tertimpa `make check`.
+Computed 2026-12-17 in `notebooks/01_eda.ipynb` from `data/raw/events.csv`. Moved from `docs/data-check.md` so that `make check` does not overwrite it.
 
-**Usulan ambang: visitor dengan lebih dari 47 event (p99,9 event per visitor) ditandai kandidat bot.**
+**Proposed threshold: visitors with more than 47 events (p99.9 of events per visitor) are flagged as bot candidates.**
 
-| Ukuran | Nilai |
+| Measure | Value |
 |---|---|
-| p99,9 event per visitor, semua data | 47 |
-| p99,9 event per visitor, jendela train saja | 47 |
-| Visitor di atas ambang | 1.352 dari 1.407.580 |
-| Porsi event milik mereka | 8,0% |
-| Dari mereka, yang pernah membeli | 506 (37,4%; rata-rata semua visitor 0,83%) |
-| Baris transaksi milik mereka, semua data | 7.585 dari 22.457 (33,8%) |
-| Baris transaksi test milik mereka | 558 dari 1.897 (29,4%) |
-| Pembeli test di atas ambang | 51 dari 1.057 |
-| Komposisi event mereka (view / addtocart / transaction) | 90,0% / 6,6% / 3,4% (sisanya: 97,3% / 2,2% / 0,6%) |
+| p99.9 of events per visitor, all data | 47 |
+| p99.9 of events per visitor, train window only | 47 |
+| Visitors above the threshold | 1,352 of 1,407,580 |
+| Share of events that are theirs | 8.0% |
+| Of them, ever bought | 506 (37.4%; mean over all visitors 0.83%) |
+| Their transaction rows, all data | 7,585 of 22,457 (33.8%) |
+| Their test transaction rows | 558 of 1,897 (29.4%) |
+| Test buyers above the threshold | 51 of 1,057 |
+| Their event mix (view / addtocart / transaction) | 90.0% / 6.6% / 3.4% (the rest: 97.3% / 2.2% / 0.6%) |
 
-Alasan memilih p99,9:
+Why p99.9:
 
-- Sebaran event per visitor sangat miring (median 1, p99 13, maks 7.757), jadi ambang berbasis rata-rata atau simpangan baku tidak bermakna. Persentil tinggi hanya menyentuh ekor.
-- p99 (13 event) terlalu rendah: 12.712 visitor dan 16,9% event ikut tertandai, jauh lebih banyak dari jumlah bot yang masuk akal.
-- p99,9 menandai sekitar seperseribu visitor. Nilainya sama (47) dihitung dari train saja maupun dari semua data, jadi ambang ini bisa dipakai untuk membersihkan data latih tanpa melihat data test.
+- The distribution of events per visitor is very skewed (median 1, p99 13, max 7,757), so a threshold based on the mean or standard deviation means little. A high percentile touches only the tail.
+- p99 (13 events) is too low: 12,712 visitors and 16.9% of events would be flagged, far more than a plausible number of bots.
+- p99.9 flags about one visitor in a thousand. The value is the same (47) whether computed from train only or from all data, so this threshold can clean the training data without looking at the test data.
 
-Catatan yang perlu dibaca sebelum D3:
+Notes to read before D3:
 
-- Kelompok di atas 47 event **bukan hanya bot**. Bot crawler biasanya hampir tidak pernah `addtocart` atau `transaction`, sedangkan kelompok ini membeli jauh lebih sering dari rata-rata. Polanya campuran bot dan pembeli berat (mungkin reseller).
-- Kepekaan ambang (lihat notebook, bagian 3): pada ambang > 100 masih 408 visitor, 209 di antaranya pernah membeli, dan 477 baris transaksi test; pada > 1.000 tinggal 30 visitor, 26 pernah membeli, 270 baris transaksi test. Menaikkan ambang tidak memisahkan pembeli dari bot dengan bersih.
-- Jumlah event saja kemungkinan tidak cukup sebagai penanda bot. Fitur lain (laju event per menit, porsi `view` tanpa `addtocart`, jumlah item unik per sesi) bisa diuji di langkah cleaning.
+- The group above 47 events is **not only bots**. Crawler bots almost never `addtocart` or `transaction`, while this group buys far more often than average. The pattern is a mix of bots and heavy buyers (possibly resellers).
+- Threshold sensitivity (see the notebook, section 3): at a threshold of > 100 there are still 408 visitors, 209 of whom bought, and 477 test transaction rows; at > 1,000 there are 30 visitors left, 26 of whom bought, 270 test transaction rows. Raising the threshold does not separate buyers from bots cleanly.
+- The event count alone is probably not enough as a bot marker. Other features (events per minute, share of `view` without `addtocart`, unique items per session) can be tested in the cleaning step.
 
-## Keputusan D3 (2026-12-17)
+## Decision D3 (2026-12-17)
 
-Angka di atas menjadi bahan keputusan D3 di `PRD.md`; aturan lengkapnya ada di `DESIGN.md`, bagian Evaluation standard.
+The numbers above feed decision D3 in `PRD.md`; the full rule is in `DESIGN.md`, Evaluation standard section.
 
-- Evaluasi: semua pembeli ikut dievaluasi. Sebagai laporan tambahan, metrik juga dihitung tanpa visitor di atas 47 event.
-- Train: hanya visitor di atas 47 event yang tidak pernah `addtocart` atau `transaction` yang dibuang. Jumlah event dan syarat itu dihitung dari jendela train saja. Visitor berat yang pernah memasukkan ke keranjang atau membeli tetap ada.
-- Validation: dibersihkan dengan aturan yang sama. Ambang 47 tetap dari train; jumlah event dan syarat `addtocart`/`transaction` dihitung di jendela validation.
-- Test: tidak dibersihkan.
-- Angka 47 disimpan di `configs/clean.yaml` (`max_events`) dan dipakai oleh `src/recsys/data/clean.py`. `threshold_from_train` di modul yang sama menghitung ulang p99,9 dari train untuk memeriksa angka di config.
+- Evaluation: all buyers are evaluated. As an extra report, the metrics are also computed without visitors above 47 events.
+- Train: only visitors above 47 events who never `addtocart` or `transaction` are dropped. The event count and that condition are computed from the train window only. Heavy visitors who added to cart or bought stay.
+- Validation: cleaned with the same rule. The threshold of 47 comes from train; the event count and the `addtocart`/`transaction` condition are computed in the validation window.
+- Test: not cleaned.
+- The number 47 is stored in `configs/clean.yaml` (`max_events`) and used by `src/recsys/data/clean.py`. `threshold_from_train` in the same module recomputes p99.9 from train to check the number in the config.
 
-## Dampak cleaning pada data asli (2026-12-17)
+## Effect of cleaning on the real data (2026-12-17)
 
-Dihitung dengan `clean_split` pada split dari `configs/split.yaml` (14 + 14 hari). p99,9 event per visitor di train = 47, sama dengan config.
+Computed with `clean_split` on the split from `configs/split.yaml` (14 + 14 days). p99.9 of events per visitor in train = 47, the same as the config.
 
-| Jendela | Visitor dibuang | Event dibuang | Baris transaksi sebelum → sesudah |
+| Window | Visitors dropped | Events dropped | Transaction rows before → after |
 |---|---|---|---|
-| train | 452 | 45.037 (2,0%) | 18.482 → 18.482 |
-| validation | 28 | 3.103 (1,3%) | 2.078 → 2.078 |
-| test | 0 (tidak dibersihkan) | 0 | 1.897 → 1.897 |
+| train | 452 | 45,037 (2.0%) | 18,482 → 18,482 |
+| validation | 28 | 3,103 (1.3%) | 2,078 → 2,078 |
+| test | 0 (not cleaned) | 0 | 1,897 → 1,897 |
 
-Tidak ada baris transaksi yang hilang, sesuai aturan: visitor yang pernah `transaction` di jendelanya tidak dibuang.
+No transaction rows are lost, as the rule intends: visitors who made a `transaction` in their window are not dropped.
