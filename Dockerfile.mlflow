@@ -1,6 +1,6 @@
-# Server MLflow untuk pencatatan eksperimen, opsional (keputusan F2, 2026-12-17; docs/setup.md, "MLflow").
-# Dipakai service `mlflow` di docker-compose.yml (profile mlflow). Versi sama dengan klien di requirements-mlflow.txt.
-# Data run (SQLite) dan artefak ada di volume ./mlruns, bukan di image.
+# Optional MLflow server for experiment logging (decision F2, 2026-12-17; docs/setup.md, "MLflow").
+# Used by the `mlflow` service in docker-compose.yml (profile mlflow). Same version as the client in requirements-mlflow.txt.
+# Run data (SQLite) and artifacts live in the ./mlruns volume, not in the image.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

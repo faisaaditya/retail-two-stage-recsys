@@ -1,4 +1,4 @@
-# Dependensi notebook (EDA), tidak dipakai CI. Dipasang 17 Des 2026.
+# Notebook dependencies (EDA), not used by CI. Installed 2026-12-17.
 -r requirements.txt
 matplotlib==3.11.2
 ipykernel==7.4.0

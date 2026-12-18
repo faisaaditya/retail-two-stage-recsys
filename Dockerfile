@@ -1,9 +1,9 @@
-# API /recommend (langkah 2 serving, 2026-12-17; docs/setup.md, "Docker Compose").
-# Image hanya berisi kode, config, dan dependensi runtime (requirements.txt, tanpa dependensi dev).
-# Data RetailRocket dan model E08 tidak dimasukkan ke image; di-mount read-only oleh docker-compose.yml.
+# API /recommend (serving step 2, 2026-12-17; docs/setup.md, "Docker Compose").
+# The image holds only code, configs and runtime dependencies (requirements.txt, no dev dependencies).
+# The RetailRocket data and the E08 model are not in the image; docker-compose.yml mounts them read-only.
 FROM python:3.12-slim
 
-# libgomp1: pustaka OpenMP yang dibutuhkan wheel lightgbm (tidak ada di image slim).
+# libgomp1: the OpenMP library the lightgbm wheel needs (missing from the slim image).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY configs/ configs/
 COPY src/ src/
 
-# recsys.config.ROOT = /app, jadi config dibaca dari /app/configs dan data dari /app/data (volume).
+# recsys.config.ROOT = /app, so configs are read from /app/configs and data from /app/data (volume).
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

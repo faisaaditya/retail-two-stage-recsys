@@ -1,5 +1,5 @@
-# Aturan cleaning visitor berat (keputusan D3, lihat docs/bot-threshold.md dan docs/DESIGN.md)
-# Dibaca oleh src/recsys/data/clean.py (format key: value sederhana, tanpa library YAML)
-# max_events: p99,9 event per visitor di jendela train RetailRocket (notebooks/01_eda.ipynb, 2026-12-17).
-# Visitor dengan event > max_events di satu jendela, tanpa addtocart/transaction di jendela itu, dibuang dari train dan validation.
+# Heavy-visitor cleaning rule (decision D3, see docs/bot-threshold.md and docs/DESIGN.md)
+# Read by src/recsys/data/clean.py (simple key: value format, no YAML library)
+# max_events: p99.9 of events per visitor in the RetailRocket train window (notebooks/01_eda.ipynb, 2026-12-17).
+# Visitors with more than max_events events in one window and no addtocart/transaction in that window are removed from train and validation.
 max_events: 47

@@ -6,149 +6,62 @@ Every change to the development environment for this project is written here.
 |---|---|---|
 | 2026-12-14 | Created venv `~/venvs/ecomrec` (Python 3.12, WSL Ubuntu 24.04). `~/venvs/ai` untouched. | Pinned dependencies for this project only |
 | 2026-12-14 | `pip install -r requirements-dev.txt -e .` (numpy 2.5.5, pandas 3.1.2, pytest 9.2.0) | Week 1: data loading and checks |
-| 2026-12-17 | `pip install matplotlib==3.11.2 ipykernel==7.4.0` (dipin di `requirements-notebook.txt`); numpy, pandas, pytest tidak berubah. Kernel `ecomrec` didaftarkan dengan `--sys-prefix` (di dalam venv, bukan di `~/.local`). | Minggu 2: `notebooks/01_eda.ipynb` butuh plot dan kernel Jupyter |
-| 2026-12-17 | `pip install lightgbm==4.6.0 scipy==1.18.1` (dipin di `requirements.txt`); numpy, pandas tidak berubah. Versi 4.6.0 dipilih karena lightgbm 4.7.0 wajib menarik paket ketiga (`narwhals`), sedangkan 4.6.0 hanya butuh numpy dan scipy (dicek dengan `pip install --dry-run`). | Ranker E08: LightGBM LambdaRank (keputusan R3-b, `DESIGN.md`, Rancangan ranker) |
-| 2026-12-17 | `pip install fastapi==0.168.1 uvicorn==0.58.0` (dipin di `requirements.txt`) dan `httpx2==2.18.1` (dipin di `requirements-dev.txt`, hanya untuk tes). Paket ikutan: starlette 1.10.0, pydantic 2.14.4, pydantic_core 2.50.5, anyio 4.16.0, annotated-doc 0.0.7, annotated-types 0.8.0, typing-inspection 0.4.5, opentelemetry-api 1.46.2 (fastapi); click 8.5.1, h11 0.16.0 (uvicorn); httpcore2 2.18.1, truststore 0.10.5, idna 3.22 (httpx2). numpy, pandas, lightgbm, scipy tidak berubah. Tanpa extra `[standard]`. Semua versi fastapi yang dicek (0.160.0 sampai 0.168.1) wajib menarik `opentelemetry-api` (paket kecil, murni Python), jadi tetap dipakai versi terbaru. httpx 0.29.0 sempat dipasang lalu dicopot (bersama httpcore dan certifi) karena TestClient menandainya deprecated; penggantinya httpx2, jumlah paketnya sama (dicek dengan `pip install --dry-run` dan `pip check`). httpx2 dan opentelemetry-api disetujui pemilik proyek 2026-12-17. | Langkah 1 serving: API FastAPI `/recommend` dan `/health` (`src/recsys/api/`) |
-| 2026-12-17 | Docker Engine dipasang di WSL Ubuntu oleh pemilik proyek (sudo, repo apt resmi Docker, `docker.sources`): docker-ce 5:29.10.2-1~ubuntu.24.04~noble, docker-ce-cli 5:29.10.2-1~ubuntu.24.04~noble, docker-ce-rootless-extras 5:29.10.2-1~ubuntu.24.04~noble, containerd.io 2.4.3-1~ubuntu.24.04~noble, docker-compose-plugin 5.8.1-1~ubuntu.24.04~noble; buildx dari paket docker-buildx-plugin. `docker info`: Ubuntu 24.04.5 LTS, server 29.10.2. Sisa integrasi Docker Desktop masih ada (lihat bagian Docker Engine di bawah): CLI masih memuat plugin compose v5.7.0 dan buildx milik Docker Desktop. | Keputusan 2026-12-17: Docker Engine di dalam WSL, bukan Docker Desktop, supaya Windows dan Linux terpisah |
-| 2026-12-17 | `pip install mlflow-skinny==3.18.2` (dipin di `requirements-mlflow.txt`, terpisah dari `requirements.txt`). Paket ikutan (28 termasuk mlflow-skinny): cachetools 7.3.6, certifi 2026.11.20, cffi 2.1.1, charset-normalizer 3.5.3, cloudpickle 3.1.3, cryptography 51.0.1, databricks-sdk 0.178.0, gitdb 4.0.12, GitPython 3.2.1, google-auth 2.63.7, importlib_metadata 10.2.0, lazy-importer 0.1.0, opentelemetry-proto 1.46.2, opentelemetry-sdk 1.46.2, opentelemetry-semantic-conventions 0.67b2, protobuf 7.37.0, pyasn1 0.6.5, pyasn1_modules 0.4.2, pycparser 3.12, python-dotenv 1.2.4, python-multipart 0.0.36, PyYAML 6.0.5, requests 2.34.2, smmap 5.0.3, sqlparse 0.6.1, urllib3 2.8.1, zipp 4.1.2. Tidak ada paket lama yang berubah versi; `pip check` bersih. Skinny dipilih daripada `mlflow` penuh: penuh menambah 63 paket (sekitar 189 MB, antara lain pyarrow, scikit-learn, narwhals), skinny 28 paket (sekitar 18 MB); dicek dengan `pip install --dry-run`. | Pencatatan eksperimen ke MLflow (keputusan F1 sampai F7, 2026-12-17; bagian MLflow di bawah) |
+| 2026-12-17 | `pip install matplotlib==3.11.2 ipykernel==7.4.0` (pinned in `requirements-notebook.txt`); numpy, pandas and pytest unchanged. The `ecomrec` kernel is registered with `--sys-prefix` (inside the venv, not in `~/.local`). | Week 2: `notebooks/01_eda.ipynb` needs plots and a Jupyter kernel |
+| 2026-12-17 | `pip install lightgbm==4.6.0 scipy==1.18.1` (pinned in `requirements.txt`); numpy and pandas unchanged. Version 4.6.0 because lightgbm 4.7.0 requires a third package (`narwhals`), while 4.6.0 needs only numpy and scipy (checked with `pip install --dry-run`). | Ranker E08: LightGBM LambdaRank (decision R3-b, `DESIGN.md`, ranker design) |
+| 2026-12-17 | `pip install fastapi==0.168.1 uvicorn==0.58.0` (pinned in `requirements.txt`) and `httpx2==2.18.1` (pinned in `requirements-dev.txt`, tests only). Pulled in: starlette 1.10.0, pydantic 2.14.4, pydantic_core 2.50.5, anyio 4.16.0, annotated-doc 0.0.7, annotated-types 0.8.0, typing-inspection 0.4.5, opentelemetry-api 1.46.2 (fastapi); click 8.5.1, h11 0.16.0 (uvicorn); httpcore2 2.18.1, truststore 0.10.5, idna 3.22 (httpx2). numpy, pandas, lightgbm and scipy unchanged. No `[standard]` extra. Every fastapi version checked (0.160.0 to 0.168.1) requires `opentelemetry-api` (a small pure-Python package), so the latest version is used. httpx 0.29.0 was installed and then removed (with httpcore and certifi) because TestClient marks it as deprecated; httpx2 replaces it with the same number of packages (checked with `pip install --dry-run` and `pip check`). httpx2 and opentelemetry-api approved by the project owner 2026-12-17. | Serving step 1: FastAPI `/recommend` and `/health` (`src/recsys/api/`) |
+| 2026-12-17 | Docker Engine installed in WSL Ubuntu by the project owner (sudo, official Docker apt repository, `docker.sources`): docker-ce 5:29.10.2-1~ubuntu.24.04~noble, docker-ce-cli 5:29.10.2-1~ubuntu.24.04~noble, docker-ce-rootless-extras 5:29.10.2-1~ubuntu.24.04~noble, containerd.io 2.4.3-1~ubuntu.24.04~noble, docker-compose-plugin 5.8.1-1~ubuntu.24.04~noble; buildx from the docker-buildx-plugin package. `docker info`: Ubuntu 24.04.5 LTS, server 29.10.2. Docker Desktop's WSL integration was then turned off for Ubuntu (see the check below). | Decision 2026-12-17: Docker Engine inside WSL, not Docker Desktop, to keep Windows and Linux separate |
+| 2026-12-17 | `pip install mlflow-skinny==3.18.2` (pinned in `requirements-mlflow.txt`, separate from `requirements.txt`). Packages added (28 including mlflow-skinny): cachetools 7.3.6, certifi 2026.11.20, cffi 2.1.1, charset-normalizer 3.5.3, cloudpickle 3.1.3, cryptography 51.0.1, databricks-sdk 0.178.0, gitdb 4.0.12, GitPython 3.2.1, google-auth 2.63.7, importlib_metadata 10.2.0, lazy-importer 0.1.0, opentelemetry-proto 1.46.2, opentelemetry-sdk 1.46.2, opentelemetry-semantic-conventions 0.67b2, protobuf 7.37.0, pyasn1 0.6.5, pyasn1_modules 0.4.2, pycparser 3.12, python-dotenv 1.2.4, python-multipart 0.0.36, PyYAML 6.0.5, requests 2.34.2, smmap 5.0.3, sqlparse 0.6.1, urllib3 2.8.1, zipp 4.1.2. No existing package changed version; `pip check` is clean. Skinny instead of the full `mlflow`: the full package adds 63 packages (about 189 MB, including pyarrow, scikit-learn and narwhals), skinny adds 28 (about 18 MB); checked with `pip install --dry-run`. | Experiment logging to MLflow (decisions F1 to F7, 2026-12-17; MLflow section below) |
 
 Notes:
 - No GPU needed for this project (CPU is enough for item-kNN, ALS/BPR and LightGBM at this data size).
 - Nothing is installed or changed on the Windows side.
-- Notebook dijalankan dengan Jupyter dari `~/venvs/ai` (sudah ada) memakai kernel `ecomrec`, jadi Jupyter tidak dipasang ulang di `ecomrec`:
+- The notebook runs with the Jupyter from `~/venvs/ai` (already there) and the `ecomrec` kernel, so Jupyter is not installed again in `ecomrec`:
   `JUPYTER_PATH=~/venvs/ecomrec/share/jupyter ~/venvs/ai/bin/jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.kernel_name=ecomrec notebooks/01_eda.ipynb`
-  (VS Code cukup memilih interpreter `~/venvs/ecomrec/bin/python`.)
-- MLflow dipasang 2026-12-17 sebagai opsi (bagian MLflow di bawah). Tanpa `--mlflow`, skrip dan tes tidak membutuhkannya.
+  (In VS Code, select the interpreter `~/venvs/ecomrec/bin/python`.)
+- MLflow was added on 2026-12-17 as an option (MLflow section below). Without `--mlflow`, scripts and tests do not need it.
 
-## Docker Engine di WSL Ubuntu (keputusan 2026-12-17, dipasang 2026-12-17)
+## Docker Engine in WSL Ubuntu (decided and installed 2026-12-17)
 
-Keputusan pemilik proyek 2026-12-17: pakai **Docker Engine di dalam WSL Ubuntu**, bukan integrasi WSL Docker Desktop, supaya Windows dan Linux tetap terpisah. Pemasangan dijalankan sendiri oleh pemilik proyek (butuh sudo); tabel di atas diisi sesudah selesai, dengan versi yang terpasang.
+Decision of the project owner, 2026-12-17: use **Docker Engine inside WSL Ubuntu**, not the Docker Desktop WSL integration, so that Windows and Linux stay separate. Docker Engine comes from the official Docker apt repository (docs.docker.com/engine/install/ubuntu and /linux-postinstall). The project owner ran the installation (it needs sudo); the versions are in the table above.
 
-**Keadaan sebelum pemasangan (dicek 2026-12-17, hanya baca):**
-- `docker` 29.9.3 dan Compose v5.7.0 di WSL berasal dari integrasi Docker Desktop: `/usr/bin/docker` dan `/usr/bin/docker-compose` adalah symlink ke `/mnt/wsl/docker-desktop/cli-tools/...`, dan `/usr/bin/docker-credential-desktop.exe` ke `/Docker/host/bin/`. `docker info` melaporkan "Docker Desktop".
-- Tidak ada paket apt docker, containerd, runc, atau podman di Ubuntu (`dpkg -l`). Tidak ada repo Docker di `/etc/apt/sources.list.d/`.
-- `/etc/wsl.conf` sudah berisi `systemd=true`; PID 1 = systemd.
-- Grup `docker` sudah ada (gid 1001) dan user `faisaaditya` sudah anggotanya.
-- `~/.docker/config.json` berisi `"credsStore": "desktop.exe"` (helper Docker Desktop), dan ada context `desktop-linux`. Keduanya harus dibereskan, karena tanpa Docker Desktop helper itu tidak ada dan `docker pull` akan gagal.
+If Docker Desktop is also installed on Windows, turn off its WSL integration for Ubuntu and restart WSL; otherwise its CLI and plugins can shadow the ones from apt.
 
-**Langkah** (sumber: docs.docker.com/engine/install/ubuntu dan /linux-postinstall, dibaca 2026-12-17; Ubuntu 24.04 Noble didukung):
-
-1. Windows, Docker Desktop: Settings > Resources > WSL integration: matikan untuk Ubuntu, Apply & restart. (Docker Desktop sendiri tidak dicopot.)
-2. PowerShell di Windows: `wsl --shutdown`, lalu buka Ubuntu lagi.
-3. Ubuntu: pastikan symlink Desktop sudah hilang (`ls -l /usr/bin/docker*`); bila masih ada, hapus symlink itu saja.
-4. Bereskan `~/.docker`: simpan cadangan `config.json`, hapus baris `credsStore`, pakai context `default`.
-5. Pasang dari repo apt resmi Docker: `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`.
-6. Grup `docker`: sudah ada dan user sudah anggota; `usermod` tetap aman dijalankan. Buka terminal baru (atau `newgrp docker`).
-7. Cek: `docker run hello-world`, `docker compose version`, `docker info` (OperatingSystem harus Ubuntu, bukan Docker Desktop).
-
-Perintah lengkap ada di laporan sesi 2026-12-17 dan diulang di sini:
+Check that the setup is right:
 
 ```bash
-# 3. symlink sisa Docker Desktop (hanya bila masih ada sesudah langkah 1-2)
-ls -l /usr/bin/docker /usr/bin/docker-compose /usr/bin/docker-credential-desktop.exe
-sudo rm -f /usr/bin/docker /usr/bin/docker-compose /usr/bin/docker-credential-desktop.exe   # hanya bila masih symlink ke /mnt/wsl/docker-desktop atau /Docker/host
-
-# 4. ~/.docker
-cp ~/.docker/config.json ~/.docker/config.json.desktop-backup
-python3 -c "import json,pathlib; p=pathlib.Path.home()/'.docker/config.json'; c=json.loads(p.read_text()); c.pop('credsStore',None); p.write_text(json.dumps(c, indent=2)+'\n')"
-
-# 5. repo apt resmi Docker + paket
-sudo apt update
-sudo apt install ca-certificates curl
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-sudo tee /etc/apt/sources.list.d/docker.sources <<EOF2
-Types: deb
-URIs: https://download.docker.com/linux/ubuntu
-Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
-Components: stable
-Architectures: $(dpkg --print-architecture)
-Signed-By: /etc/apt/keyrings/docker.asc
-EOF2
-sudo apt update
-sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker.service containerd.service
-
-# 6. grup docker (sudah ada; perintah ini aman diulang)
-sudo usermod -aG docker $USER
-newgrp docker
-
-# 7. cek
-docker context use default
-docker run hello-world
-docker compose version
-docker info --format '{{.OperatingSystem}} | {{.ServerVersion}}'
-dpkg -l | grep -E 'docker-ce|containerd.io|docker-compose-plugin' | awk '{print $2, $3}'   # versi untuk tabel di atas
+docker info --format '{{.OperatingSystem}} | {{.ServerVersion}}'   # names Ubuntu, not Docker Desktop
+docker compose version                                             # matches the docker-compose-plugin apt package
+dpkg -l docker-compose-plugin | tail -1                            # the apt package version to compare with
+docker context ls                                                  # only "default"
+docker run --rm hello-world                                        # works without sudo (user in the docker group)
 ```
 
-**Sesudah pemasangan (dicek 2026-12-17, hanya baca): sisa Docker Desktop**
+Checked 2026-12-17: Ubuntu 24.04.5 LTS, server 29.10.2, Compose v5.8.1 and buildx v0.39.1 from the apt packages, only the `default` context, and hello-world runs without sudo.
 
-- **Daemon dan CLI sudah benar.** `docker info` melaporkan "Ubuntu 24.04.5 LTS | 29.10.2". `/usr/bin/docker` adalah file biasa dari paket `docker-ce-cli`.
-- **Plugin CLI masih milik Docker Desktop.** `docker compose version` memberi v5.7.0, padahal paket `docker-compose-plugin` 5.8.1. Penyebabnya: `/usr/local/lib/docker/cli-plugins/` berisi 15 symlink ke `/mnt/wsl/docker-desktop/cli-tools/...`, antara lain compose v5.7.0, buildx v0.38.1, desktop, ai, mcp, model, scout, dan lainnya. Docker CLI mencari plugin di direktori itu lebih dulu daripada `/usr/libexec/docker/cli-plugins/`, tempat plugin dari paket apt. Symlink itu bertanggal 2026-12-17 22:54, sesudah WSL menyala lagi.
-- **Integrasi Docker Desktop tampaknya masih aktif untuk Ubuntu.** `/Docker/host` masih di-mount dari folder Docker Desktop di Windows dan ada di PATH (`/Docker/host/bin`), dan `/mnt/wsl/docker-desktop/cli-tools` masih di-mount. Selama integrasi aktif, Docker Desktop bisa membuat ulang symlink itu, bahkan menimpa `/usr/bin/docker`, setiap kali WSL menyala.
-- **`~/.docker` masih terhubung ke Windows.** `~/.docker/contexts` dan `~/.docker/features.json` adalah symlink ke `/mnt/c/Users/ASUS/.docker/...`. Context `desktop-linux` (npipe Windows) masih terlihat; context aktif sudah `default`.
-- `~/.docker/config.json` sudah `{}`; cadangannya ada di `config.json.desktop-backup`.
+## Docker Compose for the API (serving step 2, 2026-12-17)
 
-**Perbaikan (dijalankan pemilik proyek):**
-
-```bash
-# A. Windows, Docker Desktop: Settings > Resources > WSL integration. Pastikan Ubuntu MATI
-#    (juga "Enable integration with my default WSL distro" bila Ubuntu distro default), Apply & restart.
-# B. PowerShell: wsl --shutdown   lalu buka Ubuntu lagi, dan cek integrasi sudah tidak aktif:
-mount | grep -E ' /Docker/host | /mnt/wsl/docker-desktop/cli-tools '   # harus kosong
-echo "$PATH" | tr ':' '\n' | grep -i docker                            # harus kosong (buka terminal baru)
-
-# C. Hapus symlink plugin Docker Desktop (hanya yang menunjuk ke /mnt/wsl/docker-desktop)
-find /usr/local/lib/docker/cli-plugins -maxdepth 1 -type l -lname '/mnt/wsl/docker-desktop/*' -print
-sudo find /usr/local/lib/docker/cli-plugins -maxdepth 1 -type l -lname '/mnt/wsl/docker-desktop/*' -delete
-sudo rmdir /usr/local/lib/docker/cli-plugins /usr/local/lib/docker 2>/dev/null || true
-
-# D. Lepaskan ~/.docker dari folder Windows (context dan features jadi lokal di Linux)
-rm ~/.docker/contexts ~/.docker/features.json    # hanya menghapus symlink, folder Windows tidak tersentuh
-
-# E. Cek
-docker compose version            # harus v5.8.1 (paket docker-compose-plugin)
-docker buildx version             # dari paket docker-buildx-plugin
-docker info --format '{{range .ClientInfo.Plugins}}{{.Name}} {{.Version}} {{.Path}}{{"\n"}}{{end}}'   # semua di /usr/libexec/docker/cli-plugins
-docker context ls                 # hanya default
-ls -l /usr/bin/docker             # file biasa, bukan symlink
-docker run --rm hello-world
-```
-
-Bila sesudah langkah A dan B `/Docker/host` masih di-mount, integrasi belum mati: cek lagi pengaturan Docker Desktop sebelum langkah C, karena symlink-nya akan dibuat ulang.
-
-**Keadaan akhir (2026-12-17, sesudah perbaikan A sampai E oleh pemilik proyek):**
-
-- Integrasi WSL Docker Desktop untuk Ubuntu mati: `/Docker/host` tidak lagi di-mount. Symlink plugin di `/usr/local/lib/docker/cli-plugins/` sudah hilang sendiri sesudah integrasi dimatikan dan WSL di-restart (`find` tidak menemukan apa pun). Symlink `~/.docker/contexts` dan `~/.docker/features.json` ke Windows sudah dihapus.
-- `docker compose version` memberi v5.8.1, dan `docker buildx version` memberi v0.39.1. Keduanya dari paket apt di `/usr/libexec/docker/cli-plugins/`.
-- `docker context ls` hanya berisi `default` (`unix:///var/run/docker.sock`). `/usr/bin/docker` file biasa dari `docker-ce-cli`. `docker run --rm hello-world` berhasil tanpa sudo (grup `docker`).
-- Yang masih ada selama Docker Desktop berjalan di Windows: mount `/mnt/wsl/docker-desktop/cli-tools` (dibagi ke semua distro WSL), dan folder `bin` Docker Desktop di Windows di PATH lewat interop WSL. Ini tidak dipakai, karena `/usr/bin/docker` lebih dulu di PATH.
-
-## Docker Compose untuk API (langkah 2 serving, 2026-12-17)
-
-File: `Dockerfile`, `.dockerignore`, `docker-compose.yml`. Tidak ada dependensi Python baru.
+Files: `Dockerfile`, `.dockerignore`, `docker-compose.yml`. No new Python dependencies.
 
 - **Image `retail-recsys-api`:**
-  - basis `python:3.12-slim` (Python 3.12.16), ditambah paket sistem `libgomp1` (dibutuhkan wheel lightgbm);
-  - hanya `requirements.txt` yang dipasang (numpy, pandas, lightgbm, scipy, fastapi, uvicorn), tanpa dependensi dev;
-  - isi image hanya `configs/` dan `src/`, dengan `PYTHONPATH=/app/src`;
-  - berjalan sebagai user non-root `app` (uid 10001);
-  - ukuran 622 MB, build pertama 71 s (termasuk menarik image basis).
-- **Volume read-only, tidak masuk image:**
-  - `./data/raw` -> `/app/data/raw` (CSV RetailRocket);
-  - `./data/models` -> `/app/data/models` (`e08_lgbm.txt`; tanpa file ini `rerank=true` dijawab 503).
-- **Healthcheck:** `GET /health` lewat `python -c urllib` (image slim tidak punya curl); interval 10 s, `start_period` 60 s.
-- **Diukur 2026-12-17:**
-  - startup sampai `/health` menjawab: 21 s;
-  - memori container 1,22 GiB sesudah startup, 2,17 GiB sesudah load test menurut `docker stats`. Angka itu termasuk page cache CSV yang aktif. RSS proses tetap sekitar 1,4 GB dan datar, jadi tidak ada kebocoran (`latency.md`, Diagnosis). Tanpa batas memori.
-  - Keputusan 2026-12-17 (M1): memori diukur sebagai RSS proses (`VmRSS`, atau `anon` cgroup), bukan `docker stats`. Perintahnya ada di `latency.md`, "Cara mengukur memori".
-- **Diperiksa:**
-  - jawaban container identik dengan API di luar container untuk 206 pasangan request: 103 visitor, dengan dan tanpa `rerank=true`, termasuk visitor tidak dikenal;
-  - `/app/data/raw` memang read-only di dalam container.
+  - base `python:3.12-slim` (Python 3.12.16), plus the system package `libgomp1` (needed by the lightgbm wheel);
+  - only `requirements.txt` is installed (numpy, pandas, lightgbm, scipy, fastapi, uvicorn), no dev dependencies;
+  - the image holds only `configs/` and `src/`, with `PYTHONPATH=/app/src`;
+  - runs as the non-root user `app` (uid 10001);
+  - size 622 MB, first build 71 s (including pulling the base image).
+- **Read-only volumes, not in the image:**
+  - `./data/raw` -> `/app/data/raw` (RetailRocket CSVs);
+  - `./data/models` -> `/app/data/models` (`e08_lgbm.txt`; without this file `rerank=true` returns 503).
+- **Healthcheck:** `GET /health` through `python -c urllib` (the slim image has no curl); interval 10 s, `start_period` 60 s.
+- **Measured 2026-12-17:**
+  - startup until `/health` answers: 21 s;
+  - container memory 1.22 GiB after startup and 2.17 GiB after the load test according to `docker stats`. These numbers include the active CSV page cache. Process RSS stays at about 1.4 GB and flat, so there is no leak (`latency.md`, Diagnosis). No memory limit.
+  - Decision 2026-12-17 (M1): memory is measured as process RSS (`VmRSS`, or cgroup `anon`), not with `docker stats`. The commands are in `latency.md`, "Cara mengukur memori".
+- **Checked:**
+  - the container's answers are identical to the API outside the container for 206 request pairs: 103 visitors, with and without `rerank=true`, including unknown visitors;
+  - `/app/data/raw` is read-only inside the container.
 
 ```bash
-docker compose up -d --build        # build image lalu jalankan; tunggu status (healthy)
+docker compose up -d --build        # build the image and start it; wait for (healthy)
 docker compose ps                   # STATUS: Up ... (healthy)
 curl localhost:8000/health
 curl "localhost:8000/recommend?visitorid=2656&k=5&rerank=true"
@@ -156,33 +69,33 @@ docker compose logs -f api
 docker compose down
 ```
 
-## MLflow (opsional, keputusan F1 sampai F7, 2026-12-17)
+## MLflow (optional, decisions F1 to F7, 2026-12-17)
 
-File: `requirements-mlflow.txt`, `Dockerfile.mlflow`, service `mlflow` di `docker-compose.yml`, `src/recsys/tracking.py`, opsi `--mlflow` di `scripts/run_covisit.py` dan `scripts/run_ranker.py`, `tests/test_tracking.py`.
+Files: `requirements-mlflow.txt`, `Dockerfile.mlflow`, the `mlflow` service in `docker-compose.yml`, `src/recsys/tracking.py`, the `--mlflow` option in `scripts/run_covisit.py` and `scripts/run_ranker.py`, `tests/test_tracking.py`.
 
-- **Keputusan F1 sampai F7 (disetujui pemilik proyek 2026-12-17):**
-  - F1: di venv hanya klien `mlflow-skinny` 3.18.2 (tanpa server, UI, dan SQL);
-  - F2: server di service `mlflow` di `docker-compose.yml`, dengan `profiles: [mlflow]`, image sendiri dari `python:3.12-slim` + `mlflow==3.18.2`;
-  - F3: data run di `./mlruns/` (sudah di `.gitignore`);
-  - F4: hanya E07 dan E08 test yang dijalankan ulang dengan pencatatan; E00 sampai E06 tetap hanya di `experiments.md`;
-  - F5: booster E08 dicatat sebagai artefak;
-  - F6: API tetap memuat model dari file (`data/models/e08_lgbm.txt`); memuat dari MLflow ditunda;
-  - F7: pin di `requirements-mlflow.txt` terpisah, jadi image API dan CI tetap tanpa MLflow.
-- **Tanpa `--mlflow`** skrip berjalan seperti sebelumnya: `NullTracker` tidak melakukan apa pun dan `mlflow` tidak di-import (dicek di `tests/test_tracking.py`). Tes tidak butuh MLflow.
-- **Isi satu run** (eksperimen `retail-two-stage-recsys`):
-  - run induk `run_covisit test` atau `run_ranker test`, dengan tag `script` dan `step`;
-  - parameter: semua nilai di `configs/*.yaml`, dengan nama `file.key` (mis. `ranker.learning_rate`, `eval.candidate_n`);
-  - artefak: file config di `configs/`, dan keluaran skrip (tabel Markdown yang sama dengan yang dicetak) di `output.md`;
-  - run induk tidak punya metrik. Metrik ada di run anak, satu per model (tag `model`, mis. E05, E07-first, E08), per segmen. Di UI MLflow, buka run induk lalu run anaknya, atau bandingkan run anak di daftar run eksperimen. Nama metrik `metrik/segmen`, karena MLflow tidak menerima `@` dan tanda kurung: `recall_at_10/semua`, `ndcg_at_10/dengan_history`, `map_at_10/semua_tanpa_berat_D3`, `tanpa_rekomendasi/baru`, `buyers/kembali`; run_covisit juga mencatat `recall_at_200/<segmen>` (candidate recall);
-  - di `run_ranker.py test`, run anak E08 menyimpan booster sebagai artefak `model/e08_booster.txt` (format teks LightGBM). Di disk: `mlruns/artifacts/<experiment id>/<run id E08>/artifacts/model/e08_booster.txt`. Isinya identik dengan `data/models/e08_lgbm.txt` yang dimuat API (dicek pemilik proyek dengan `cmp`, 2026-12-18).
-- **Server:** `mlflow server` dengan backend SQLite `mlruns/mlflow.db` dan artefak di `mlruns/artifacts/` (diproksi server, jadi klien cukup tahu URL server). Port hanya di `127.0.0.1:5000` karena server tidak punya login. Container berjalan sebagai user host (`${UID:-1000}:${GID:-1000}`) supaya file di `mlruns/` tidak milik root. Image `retail-recsys-mlflow:3.18.2` berukuran 1,3 GB (paket `mlflow` penuh); tidak dipakai API.
-- **URL server klien:** `MLFLOW_TRACKING_URI`, default `http://127.0.0.1:5000`. Cetakan URL run bawaan mlflow dimatikan (`MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT=1`) supaya `output.md` sama dengan keluaran tanpa `--mlflow`; skrip mencetak satu baris `Run MLflow: <url>` di akhir.
+- **Decisions F1 to F7 (approved by the project owner 2026-12-17):**
+  - F1: only the `mlflow-skinny` 3.18.2 client in the venv (no server, UI or SQL);
+  - F2: the server is the `mlflow` service in `docker-compose.yml`, with `profiles: [mlflow]` and its own image from `python:3.12-slim` + `mlflow==3.18.2`;
+  - F3: run data in `./mlruns/` (already in `.gitignore`);
+  - F4: only the E07 and E08 test runs are re-run with logging; E00 to E06 stay in `experiments.md` only;
+  - F5: the E08 booster is logged as an artifact;
+  - F6: the API keeps loading the model from a file (`data/models/e08_lgbm.txt`); loading from MLflow is deferred;
+  - F7: the pin is in a separate `requirements-mlflow.txt`, so the API image and CI stay without MLflow.
+- **Without `--mlflow`** the scripts run as before: `NullTracker` does nothing and `mlflow` is not imported (checked in `tests/test_tracking.py`). Tests do not need MLflow.
+- **Contents of one run** (experiment `retail-two-stage-recsys`):
+  - parent run `run_covisit test` or `run_ranker test`, with tags `script` and `step`;
+  - parameters: every value in `configs/*.yaml`, named `file.key` (for example `ranker.learning_rate`, `eval.candidate_n`);
+  - artifacts: the config files under `configs/`, and the script output (the same Markdown tables that are printed) as `output.md`;
+  - the parent run has no metrics. Metrics are in the child runs, one per model (tag `model`, for example E05, E07-first, E08), per segment. In the MLflow UI, open the parent run and then its child runs, or compare child runs in the experiment's run list. Metric names are `metric/segment`, because MLflow does not accept `@` or parentheses: `recall_at_10/all`, `ndcg_at_10/with_history`, `map_at_10/all_without_heavy_D3`, `no_recommendation/new`, `buyers/returning`; run_covisit also logs `recall_at_200/<segment>` (candidate recall). Runs logged before the segment names were translated (2026-12-18) use the old Indonesian names, for example `recall_at_10/dengan_history`;
+  - in `run_ranker.py test`, the E08 child run stores the booster as the artifact `model/e08_booster.txt` (LightGBM text format). On disk: `mlruns/artifacts/<experiment id>/<E08 run id>/artifacts/model/e08_booster.txt`. It is identical to `data/models/e08_lgbm.txt`, which the API loads (checked by the project owner with `cmp`, 2026-12-18).
+- **Server:** `mlflow server` with a SQLite backend `mlruns/mlflow.db` and artifacts in `mlruns/artifacts/` (proxied by the server, so the client only needs the server URL). The port is bound to `127.0.0.1:5000` only, because the server has no login. The container runs as the host user (`${UID:-1000}:${GID:-1000}`) so that files in `mlruns/` are not owned by root. The image `retail-recsys-mlflow:3.18.2` is 1.3 GB (full `mlflow` package); the API does not use it.
+- **Server URL for the client:** `MLFLOW_TRACKING_URI`, default `http://127.0.0.1:5000`. MLflow's own run-URL printing is turned off (`MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT=1`) so that `output.md` matches the output without `--mlflow`; the script prints one line `MLflow run: <url>` at the end.
 
 ```bash
-pip install -r requirements-mlflow.txt                  # sekali; klien mlflow-skinny di venv
-mkdir -p mlruns                                          # sebelum start pertama, supaya milik user, bukan root
-docker compose --profile mlflow up -d --build mlflow     # server; UI di http://localhost:5000
-python scripts/run_covisit.py test --mlflow              # E05 sampai E07 (sekitar 1,5 menit)
-python scripts/run_ranker.py test --mlflow               # E07-first dan E08, booster sebagai artefak (sekitar 10 menit)
+pip install -r requirements-mlflow.txt                  # once; mlflow-skinny client in the venv
+mkdir -p mlruns                                          # before the first start, so it is owned by the user, not root
+docker compose --profile mlflow up -d --build mlflow     # server; UI at http://localhost:5000
+python scripts/run_covisit.py test --mlflow              # E05 to E07 (about 1.5 minutes)
+python scripts/run_ranker.py test --mlflow               # E07-first and E08, booster as an artifact (about 10 minutes)
 docker compose --profile mlflow down
 ```

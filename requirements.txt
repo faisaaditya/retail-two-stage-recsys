@@ -1,9 +1,9 @@
-# Dependensi runtime minggu 1 (dipin, diuji 14 Des 2026)
+# Runtime dependencies from week 1 (pinned, tested 2026-12-14)
 numpy==2.5.5
 pandas==3.1.2
-# Ranker E08 (keputusan R3-b, 2026-12-17). lightgbm 4.6.0, bukan 4.7.0: 4.7.0 wajib menarik narwhals.
+# Ranker E08 (decision R3-b, 2026-12-17). lightgbm 4.6.0, not 4.7.0: 4.7.0 requires narwhals.
 lightgbm==4.6.0
 scipy==1.18.1
-# API /recommend (langkah 1 serving, 2026-12-17). fastapi ikut menarik starlette, pydantic, anyio, opentelemetry-api.
+# API /recommend (serving step 1, 2026-12-17). fastapi also pulls in starlette, pydantic, anyio, opentelemetry-api.
 fastapi==0.168.1
 uvicorn==0.58.0

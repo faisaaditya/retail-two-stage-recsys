@@ -1,6 +1,6 @@
 # Data check: RetailRocket
 
-Generated 2026-12-14 13:28 UTC from `/home/faisaaditya/AI-ENGINEERING/projects/retail-two-stage-recsys/data/raw`.
+Generated 2026-12-14 13:28 UTC from `data/raw`.
 
 ## Overview
 
