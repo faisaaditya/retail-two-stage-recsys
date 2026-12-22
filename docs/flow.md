@@ -1,6 +1,6 @@
 # Flow: system and data
 
-Last updated: 2026-12-15. How a request and the training data move through the system, and what happens when something goes wrong. Fallbacks here are requirements: each one gets a test.
+Last updated: 2026-12-22. How a request and the training data move through the system, and what happens when something goes wrong. Fallbacks here are requirements: each one gets a test.
 
 ## Offline flow (training)
 
@@ -25,8 +25,10 @@ GET /recommend?user_id=..&k=10[&item_id=..]
   -> features (same code as training)
   -> LightGBM scores -> top-k
   -> response with a short reason per item
-  -> log request and result (Postgres)
+  -> log request and result (Postgres)   [Planned, not implemented]
 ```
+
+The last step is **Planned, not implemented**: the API does not log requests anywhere yet (no Postgres, no request log).
 
 ## Fallbacks
 
@@ -38,7 +40,7 @@ GET /recommend?user_id=..&k=10[&item_id=..]
 | `item_id` not in training data | Category popularity if the item's category is known, else global popularity | small (95% of bought items are known) |
 | Item without category | Skip category sources for it | about 21% of event items |
 | Fewer candidates than `k` | Fill the rest with global popularity, no duplicates | |
-| Visitor looks like a bot (over the cleaning threshold) | Serve global popularity, do not log as a normal request | |
+| Visitor looks like a bot (over the cleaning threshold) | Serve global popularity, do not log as a normal request (logging part **Planned, not implemented**: there is no request log yet) | |
 
 ## Loading and slow inference
 
@@ -51,12 +53,12 @@ GET /recommend?user_id=..&k=10[&item_id=..]
 | Error | Behaviour |
 |---|---|
 | Ranker or candidate artifact fails to load | Serve popularity, `/health` reports `degraded`, error logged |
-| Postgres logging unavailable | Response still returned; log line written to stderr |
+| Postgres logging unavailable (**Planned, not implemented**: there is no Postgres logging yet) | Response still returned; log line written to stderr |
 | Raw data fails schema validation | Training stops with a clear error; previous artifacts stay in place; nothing partial is written |
 | Feature code mismatch between training and serving | Prevented by using one module for both; a test compares feature output on a fixed sample |
 
 ## Stale model
 
 - Every artifact stores its training cutoff date. `/health` shows the model age.
-- The drift script compares item popularity in the request log with the training data. Retrain when the difference passes a threshold (**to decide** in week 8).
+- **Planned, not implemented:** a drift script that compares item popularity in the request log with the training data, and retrains when the difference passes a threshold. Neither the script nor the request log exists yet, and the retrain threshold is not set.
 - With a static 2015 dataset, staleness is demonstrated, not experienced. Say so in the README.

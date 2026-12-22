@@ -14,7 +14,7 @@ Live demo: https://faisaaditya.github.io/retail-two-stage-recsys/demo/
 
 With the main model, 31.0% of the 1,057 test buyers find at least one product they went on to buy in their top 10 (68.9% of buyers with earlier visits, 4.7% of buyers without).
 
-Test window: the last 14 days of the data, 1,057 buyers, each model run once after it was chosen on validation. Contents: [How it works](#how-it-works) · [What I found](#what-i-found) · [Why I built this](#why-i-built-this) · [Run it](#run-it) · [Serve it](#serve-it) · [Full results](#full-results) · [Layout](#layout) · [Limitations](#limitations-and-next-steps) · [Docs](#docs)
+Test window: the last 14 days of the data, 1,057 buyers, each model run once after it was chosen on validation. Contents: [How it works](#how-it-works) · [Data at a glance](#data-at-a-glance) · [What I found](#what-i-found) · [Why I built this](#why-i-built-this) · [Run it](#run-it) · [Serve it](#serve-it) · [Full results](#full-results) · [Layout](#layout) · [Limitations](#limitations-and-next-steps) · [Docs](#docs)
 
 ## How it works
 
@@ -46,6 +46,17 @@ Evaluation rules (full version in [docs/DESIGN.md](docs/DESIGN.md), Evaluation s
 - Differences between models are tested with a paired bootstrap per buyer (5,000 resamples, seed 42, 95% CI).
 
 The full experiment log in [docs/experiments.md](docs/experiments.md) uses internal codes: runs E00 to E08 in the order of the [Full results](#full-results) table, with the main model as E07-first and the reranker as E08.
+
+## Data at a glance
+
+Four facts from the data shaped the design. The checks are in [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb) and [docs/data-check.md](docs/data-check.md).
+
+- Most visitors barely show up. 71.15% of visitors have a single event, and the median is 1 event per visitor. So there is little history to learn from per person.
+- Most test buyers are new. Only 18.83% of test buyers were seen in training or validation, and 623 of 1,057 (58.9%) have no event at all before their purchase session. That is why popularity over the last 7 days is the fallback, not an afterthought.
+- A few visitors are extreme. Events per visitor go up to 7,757. Visitors above 47 events (the 99.9th percentile, the same in the training window alone) are 1,352 visitors with 8.0% of all events, but 37.4% of them bought something. So only those who never added to cart or bought are dropped as likely bots ([docs/bot-threshold.md](docs/bot-threshold.md)).
+- Visits split cleanly from each other. The median gap between a visitor's events is 2.3 minutes, but many gaps last days, and gaps from 15 to 120 minutes are only about 8% of all gaps. A 30-minute gap marks a new session ([docs/session-gap.md](docs/session-gap.md)).
+
+![Events per visitor on log scales: the number of visitors with exactly n events, and the share with at least n events, with lines at p99 = 13 and p99.9 = 47](docs/img/events-per-visitor.png)
 
 ## What I found
 
@@ -192,7 +203,7 @@ src/recsys/tracking.py   optional MLflow logging (--mlflow)
 tests/                   pytest on synthetic data, including leakage tests
 notebooks/01_eda.ipynb   events per day, events per visitor
 demo/index.html          static demo page (from scripts/make_demo.py)
-docs/                    research, PRD, design, experiment log, latency, setup notes, demo screenshot
+docs/                    research, PRD, design, experiment log, latency, setup notes, demo screenshot, EDA chart
 ```
 
 ## Limitations and next steps
