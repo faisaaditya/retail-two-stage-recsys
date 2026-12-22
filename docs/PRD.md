@@ -61,7 +61,7 @@ An online store wants to show each visitor the products they are most likely to 
 - Returning visitor whose history is only views.
 - Item in the request that was not in training data.
 - Item without a category.
-- Very heavy visitors (bot candidates) in training and at request time.
+- Very heavy visitors (bot candidates) in training and at request time. The request-time part is **Planned, not implemented**: the API has no bot check at request time (see `flow.md`, Fallbacks). The training part is done (D3 cleaning).
 - `k` larger than the number of candidates.
 
 ## Open decisions

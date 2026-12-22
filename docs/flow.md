@@ -40,7 +40,7 @@ The last step is **Planned, not implemented**: the API does not log requests any
 | `item_id` not in training data | Category popularity if the item's category is known, else global popularity | small (95% of bought items are known) |
 | Item without category | Skip category sources for it | about 21% of event items |
 | Fewer candidates than `k` | Fill the rest with global popularity, no duplicates | |
-| Visitor looks like a bot (over the cleaning threshold) | Serve global popularity, do not log as a normal request (logging part **Planned, not implemented**: there is no request log yet) | |
+| Visitor looks like a bot (over the cleaning threshold) (**Planned, not implemented**: the API has no bot check at request time) | Serve global popularity, do not log as a normal request (there is no request log yet either). Today the API only reuses the D3 training cleaning: a heavy visitor dropped from train or validation has no history there, so they get the no-history list (7-day popularity, then static popularity) unless they have test-window events, which are not cleaned | |
 
 ## Loading and slow inference
 
